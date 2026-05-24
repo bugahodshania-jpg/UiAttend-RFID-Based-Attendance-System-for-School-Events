@@ -10,6 +10,7 @@ A RFID Based Attendance System that monitor student Attendance in Every Events i
 
 # ADMIN DASHBOARD
 
+<img width="1366" height="768" alt="Screenshot 2026-05-12 112846" src="https://github.com/user-attachments/assets/fe5f9b67-56f5-460f-81ba-390ff5574551" />
 <img width="1346" height="630" alt="Screenshot 2026-05-12 113250" src="https://github.com/user-attachments/assets/8e16ba64-c579-4515-b487-c12a6d4cd260" />
 <img width="1348" height="629" alt="Screenshot 2026-05-12 113224" src="https://github.com/user-attachments/assets/9efc5644-b903-4ce2-a66e-7c160c6cd6c3" />
 <img width="1352" height="630" alt="Screenshot 2026-05-12 113135" src="https://github.com/user-attachments/assets/97ffc39f-66c5-4207-ba0b-b8368a76a905" />
