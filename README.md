@@ -1,3 +1,11 @@
 # UiAttend RFID Attendance System
 
 A RFID Based Attendance System that monitor student Attendance in Every Events in School.
+
+#ADMIN DASHBOARD
+<img width="1346" height="630" alt="Screenshot 2026-05-12 113250" src="https://github.com/user-attachments/assets/8e16ba64-c579-4515-b487-c12a6d4cd260" />
+<img width="1348" height="629" alt="Screenshot 2026-05-12 113224" src="https://github.com/user-attachments/assets/9efc5644-b903-4ce2-a66e-7c160c6cd6c3" />
+<img width="1352" height="630" alt="Screenshot 2026-05-12 113135" src="https://github.com/user-attachments/assets/97ffc39f-66c5-4207-ba0b-b8368a76a905" />
+<img width="1348" height="629" alt="Screenshot 2026-05-12 113431" src="https://github.com/user-attachments/assets/d24b3c3a-b9be-4baf-b2ef-4d2e3801a77f" />
+<img width="1348" height="767" alt="Screenshot 2026-05-12 114006" src="https://github.com/user-attachments/assets/ea900f4d-7f46-41b2-8527-6991a0c8ef76" />
+<img width="1348" height="765" alt="Screenshot 2026-05-12 114038" src="https://github.com/user-attachments/assets/e0de3585-ceff-49ad-b47b-e07e8df3ee2f" />
