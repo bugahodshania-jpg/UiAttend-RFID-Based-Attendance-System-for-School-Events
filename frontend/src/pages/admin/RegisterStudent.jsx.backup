@@ -1,0 +1,1012 @@
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ArrowLeft, User, Mail, Phone, Calendar, MapPin, BookOpen, CreditCard, AlertCircle, CheckCircle } from 'lucide-react';
+import customLogo from '../../assets/UiAttend_logo.png';
+import heroImage from '../../assets/about_image_4.png';
+import '../../styles/register.css';
+
+export default function RegisterStudent() {
+  const navigate = useNavigate();
+  const [formData, setFormData] = useState({
+    username: '',
+    email: '',
+    password: '',
+    confirm_password: '',
+    role: 'user',
+    first_name: '',
+    middle_name: '',
+    surname: '',
+    name_ext: '',
+    sex: '',
+    birth_day: '',
+    age: '',
+    contact_no: '',
+    street: '',
+    barangay: '',
+    city: '',
+    province: '',
+    postal_code: '',
+    school_id: '',
+    school_department: '',
+    program: '',
+    year_level: '',
+    section: '',
+    rfid: ''
+  });
+
+  const [errors, setErrors] = useState({});
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitStatus, setSubmitStatus] = useState(null);
+
+  const collegePrograms = {
+    'College of Engineering and Information Technology': [
+      'Bachelor of Science in Information Technology',
+      'Bachelor of Science in Electrical Engineering',
+      'Bachelor of Science in Computer Engineering'
+    ],
+    'College of Business and Accountancy': [
+      'Bachelor of Science in Accountancy',
+      'Bachelor of Science in Business Administration',
+      'Bachelor of Science in Entrepreneurship'
+    ],
+    'College of Tourism and Hospitality Management': [
+      'Bachelor of Science in Tourism',
+      'Bachelor of Science in Hospitality Management'
+    ],
+    'College of Industrial Technology and Teacher Education': [
+      'Bachelor of Science in Industrial Technology',
+      'Bachelor of Technology-Vocational Teacher Education',
+      'Bachelor of Technology and Livelihood Education'
+    ]
+  };
+
+  const colleges = Object.keys(collegePrograms);
+  const [availablePrograms, setAvailablePrograms] = useState([]);
+
+  const years = ['1st Year', '2nd Year', '3rd Year', '4th Year', '5th Year'];
+
+  // Calculate age from birth date
+  const calculateAge = (birthDate) => {
+    const today = new Date();
+    const birth = new Date(birthDate);
+    let age = today.getFullYear() - birth.getFullYear();
+    const monthDiff = today.getMonth() - birth.getMonth();
+    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birth.getDate())) {
+      age--;
+    }
+    return age;
+  };
+
+  const validateForm = () => {
+    const newErrors = {};
+
+    if (!formData.username.trim()) newErrors.username = 'Username is required';
+    else if (!/^[a-z]+\.[a-z]+$/.test(formData.username)) newErrors.username = 'Username must be in format: firstname.lastname (lowercase with dot)';
+    if (!formData.email.trim()) newErrors.email = 'Email is required';
+    else if (!/\S+@\S+\.\S+/.test(formData.email)) newErrors.email = 'Email is invalid';
+    else if (!formData.email.endsWith('@csucc.edu.ph')) newErrors.email = 'Email must end with @csucc.edu.ph';
+    if (!formData.password.trim()) newErrors.password = 'Password is required';
+    else if (formData.password.length < 6) newErrors.password = 'Password must be at least 6 characters';
+    if (!formData.confirm_password.trim()) newErrors.confirm_password = 'Please confirm your password';
+    else if (formData.password !== formData.confirm_password) newErrors.confirm_password = 'Passwords do not match';
+    if (!formData.first_name.trim()) newErrors.first_name = 'First name is required';
+    if (!formData.surname.trim()) newErrors.surname = 'Surname is required';
+    if (!formData.sex) newErrors.sex = 'Sex is required';
+    if (!formData.birth_day) newErrors.birth_day = 'Birth date is required';
+    if (!formData.contact_no.trim()) newErrors.contact_no = 'Contact number is required';
+    if (!formData.street.trim()) newErrors.street = 'Street address is required';
+    if (!formData.barangay.trim()) newErrors.barangay = 'Barangay is required';
+    if (!formData.city.trim()) newErrors.city = 'City is required';
+    if (!formData.province.trim()) newErrors.province = 'Province is required';
+    if (!formData.school_id.trim()) newErrors.school_id = 'School ID is required';
+    if (!formData.school_department.trim()) newErrors.school_department = 'School department is required';
+    if (!formData.program) newErrors.program = 'Program is required';
+    if (!formData.year_level) newErrors.year_level = 'Year level is required';
+    if (!formData.section.trim()) newErrors.section = 'Section is required';
+    if (!formData.rfid.trim()) newErrors.rfid = 'RFID is required';
+
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  const handleInputChange = (e) => {
+    const { name, value } = e.target;
+    let processedValue = value;
+    
+    // Convert username to lowercase automatically
+    if (name === 'username') {
+      processedValue = value.toLowerCase();
+    }
+    
+    // Auto-format School ID with dash after 4 digits
+    if (name === 'school_id') {
+      // Remove any non-digit characters first
+      let digitsOnly = value.replace(/\D/g, '');
+      
+      // Add dash after 4 digits
+      if (digitsOnly.length > 4) {
+        processedValue = digitsOnly.slice(0, 4) + '-' + digitsOnly.slice(4, 8);
+      } else {
+        processedValue = digitsOnly;
+      }
+      
+      // Limit to 8 digits (4-4 format)
+      if (digitsOnly.length > 8) {
+        processedValue = digitsOnly.slice(0, 4) + '-' + digitsOnly.slice(4, 8);
+      }
+    }
+    
+    setFormData(prev => ({
+      ...prev,
+      [name]: processedValue
+    }));
+    
+    // Clear error for this field when user starts typing
+    if (errors[name]) {
+      setErrors(prev => ({
+        ...prev,
+        [name]: ''
+      }));
+    }
+
+    // Live validation for all fields
+    const newFormData = { ...formData, [name]: processedValue };
+    const newErrors = { ...errors };
+    
+    // Username validation
+    if (name === 'username') {
+      newErrors.username = '';
+      if (processedValue && !/^[a-z]+\.[a-z]+$/.test(processedValue)) {
+        newErrors.username = 'Username must be in format: firstname.lastname (lowercase with dot)';
+      }
+    }
+    
+    // Email validation
+    if (name === 'email') {
+      newErrors.email = '';
+      if (value && !/\S+@\S+\.\S+/.test(value)) {
+        newErrors.email = 'Email is invalid';
+      } else if (value && !value.endsWith('@csucc.edu.ph')) {
+        newErrors.email = 'Email must end with @csucc.edu.ph';
+      }
+    }
+    
+    // Password validation
+    if (name === 'password') {
+      newErrors.password = '';
+      if (value && value.length < 6) {
+        newErrors.password = 'Password must be at least 6 characters';
+      }
+    }
+    
+    // Password confirmation validation
+    if (name === 'password' || name === 'confirm_password') {
+      newErrors.confirm_password = '';
+      if (newFormData.password && newFormData.confirm_password && 
+          newFormData.password !== newFormData.confirm_password) {
+        newErrors.confirm_password = 'Passwords do not match';
+      }
+    }
+    
+    // First name validation
+    if (name === 'first_name') {
+      newErrors.first_name = '';
+      if (value && !/^[a-zA-Z\s]+$/.test(value)) {
+        newErrors.first_name = 'First name can only contain letters and spaces';
+      }
+    }
+    
+    // Middle name validation
+    if (name === 'middle_name') {
+      newErrors.middle_name = '';
+      if (value && !/^[a-zA-Z\s]*$/.test(value)) {
+        newErrors.middle_name = 'Middle name can only contain letters and spaces';
+      }
+    }
+    
+    // Surname validation
+    if (name === 'surname') {
+      newErrors.surname = '';
+      if (value && !/^[a-zA-Z\s]+$/.test(value)) {
+        newErrors.surname = 'Surname can only contain letters and spaces';
+      }
+    }
+    
+    // Name extension validation
+    if (name === 'name_ext') {
+      newErrors.name_ext = '';
+      if (value && !/^[a-zA-Z\s\.\,]+$/.test(value)) {
+        newErrors.name_ext = 'Name extension can only contain letters, spaces, dots, and commas';
+      }
+    }
+    
+    // Contact number validation
+    if (name === 'contact_no') {
+      newErrors.contact_no = '';
+      if (value && !/^[0-9\s\-\+\(\)]+$/.test(value)) {
+        newErrors.contact_no = 'Contact number can only contain digits, spaces, and phone symbols';
+      }
+    }
+    
+    // Age validation
+    if (name === 'age') {
+      newErrors.age = '';
+      if (value && (parseInt(value) < 1 || parseInt(value) > 120)) {
+        newErrors.age = 'Age must be between 1 and 120';
+      }
+    }
+    
+    // Auto-calculate age when birth date changes
+    if (name === 'birth_day' && value) {
+      const calculatedAge = calculateAge(value);
+      if (calculatedAge > 0) {
+        setFormData(prev => ({
+          ...prev,
+          age: calculatedAge
+        }));
+      }
+    }
+    
+    // Address fields validation
+    if (['street', 'barangay', 'city', 'province'].includes(name)) {
+      newErrors[name] = '';
+      if (value && !/^[a-zA-Z0-9\s\.\,\-\#]+$/.test(value)) {
+        newErrors[name] = `${name.charAt(0).toUpperCase() + name.slice(1)} can only contain letters, numbers, spaces, and basic punctuation`;
+      }
+    }
+    
+    // Postal code validation
+    if (name === 'postal_code') {
+      newErrors.postal_code = '';
+      if (value && !/^[0-9\s\-\s]+$/.test(value)) {
+        newErrors.postal_code = 'Postal code can only contain digits and dashes';
+      }
+    }
+    
+    // School ID validation
+    if (name === 'school_id') {
+      newErrors.school_id = '';
+      if (value && !/^[0-9]{4}-[0-9]{4}$/.test(value)) {
+        newErrors.school_id = 'School ID must be in format: xxxx-xxxx (4 digits, dash, 4 digits)';
+      }
+    }
+    
+    // Section validation
+    if (name === 'section') {
+      newErrors.section = '';
+      if (value && !/^[a-zA-Z0-9\s\-\_]+$/.test(value)) {
+        newErrors.section = 'Section can only contain letters, numbers, spaces, hyphens, and underscores';
+      }
+    }
+    
+    // RFID validation
+    if (name === 'rfid') {
+      newErrors.rfid = '';
+      if (value && !/^[a-zA-Z0-9\s\-\_]+$/.test(value)) {
+        newErrors.rfid = 'RFID can only contain letters, numbers, spaces, hyphens, and underscores';
+      }
+    }
+    
+    setErrors(newErrors);
+
+    // If school_department changes, update available programs and reset program selection
+    if (name === 'school_department') {
+      const programsForDepartment = collegePrograms[value] || [];
+      setAvailablePrograms(programsForDepartment);
+      // Reset program field when department changes
+      setFormData(prev => ({
+        ...prev,
+        [name]: value,
+        program: ''
+      }));
+    }
+  };
+
+  useEffect(() => {
+    // Initialize available programs when component mounts
+    if (formData.school_department) {
+      setAvailablePrograms(collegePrograms[formData.school_department] || []);
+    }
+  }, []);
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    
+    if (!validateForm()) {
+      // Scroll to first error
+      const firstError = Object.keys(errors)[0];
+      if (firstError) {
+        const errorElement = document.getElementById(firstError);
+        if (errorElement) {
+          errorElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+      }
+      return;
+    }
+
+    setIsSubmitting(true);
+    setSubmitStatus(null);
+
+    try {
+      // Prepare data for API
+      const apiData = {
+        username: formData.username,
+        email: formData.email,
+        password: formData.password,
+        role: formData.role,
+        first_name: formData.first_name,
+        middle_name: formData.middle_name || null,
+        surname: formData.surname,
+        name_ext: formData.name_ext || null,
+        sex: formData.sex,
+        birth_day: formData.birth_day,
+        age: formData.age || calculateAge(formData.birth_day),
+        contact_no: formData.contact_no,
+        street: formData.street,
+        barangay: formData.barangay,
+        city: formData.city,
+        province: formData.province,
+        postal_code: formData.postal_code,
+        school_id: formData.school_id,
+        school_department: formData.school_department,
+        program: formData.program,
+        year_level: formData.year_level,
+        section: formData.section,
+        rfid: formData.rfid,
+        profile_image: "default.png"
+      };
+
+      // Send data to backend API
+      const response = await fetch('http://localhost:8000/backend/api/register_student.php', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(apiData),
+      });
+
+      const result = await response.json();
+
+      if (response.ok && result.success) {
+        setSubmitStatus('success');
+        // Reset form after successful registration
+        setTimeout(() => {
+          setFormData({
+            username: '',
+            email: '',
+            password: '',
+            confirm_password: '',
+            role: 'user',
+            first_name: '',
+            middle_name: '',
+            surname: '',
+            name_ext: '',
+            sex: '',
+            birth_day: '',
+            age: '',
+            contact_no: '',
+            street: '',
+            barangay: '',
+            city: '',
+            province: '',
+            postal_code: '',
+            school_id: '',
+            school_department: '',
+            program: '',
+            year_level: '',
+            section: '',
+            rfid: ''
+          });
+          setAvailablePrograms([]);
+          // Redirect to login after 2 seconds
+          setTimeout(() => {
+            navigate('/login');
+          }, 2000);
+        }, 1000);
+      } else {
+        throw new Error(result.message || 'Registration failed');
+      }
+    } catch (error) {
+      console.error('Registration error:', error);
+      setSubmitStatus('error');
+      setErrors({
+        submit: error.message || 'Registration failed. Please try again.'
+      });
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="login-page">
+      <div className="login-shell">
+        <div className="login-brand">
+          <div
+            className="login-brand__bg"
+            style={{ backgroundImage: `url(${heroImage})` }}
+            aria-hidden
+          />
+          <div className="login-brand__overlay" aria-hidden />
+          <div className="login-brand__inner">
+            <header className="login-brand__header">
+              <div className="login-brand__wordmark">
+                <img src={customLogo} alt="" />
+                <span className="login-brand__title">UiAttend</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/')}
+                className="login-brand__back"
+              >
+                <ArrowLeft aria-hidden />
+                Go to Webpage
+              </button>
+            </header>
+
+            <div className="login-brand__footer">
+              <p className="login-brand__tagline">
+                Register new students effortlessly
+              </p>
+              <h1 className="login-brand__headline">
+                Add students to the RFID attendance system with comprehensive information management
+              </h1>
+            </div>
+          </div>
+        </div>
+
+        <div className="login-panel">
+          <div className="login-panel__card">
+            <div className="login-mobile-bar">
+              <div className="login-mobile-bar__brand">
+                <img src={customLogo} alt="" />
+                <span className="login-mobile-bar__title">UiAttend</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => navigate('/')}
+                className="login-mobile-bar__btn"
+              >
+                <ArrowLeft aria-hidden />
+                Webpage
+              </button>
+            </div>
+
+            <img
+              className="login-panel__logo"
+              src={customLogo}
+              alt="UiAttend"
+            />
+
+            <h2 className="login-panel__heading">Student Registration</h2>
+            <p className="login-panel__sub">Register a new student for the RFID attendance system</p>
+            
+            {submitStatus === 'success' && (
+              <div className="login-error-message" style={{
+                background: '#f0fdf4',
+                borderColor: '#86efac',
+                color: '#166534'
+              }}>
+                <CheckCircle className="inline w-4 h-4 mr-2" style={{verticalAlign: 'middle'}} />
+                Student registered successfully! Redirecting to login...
+              </div>
+            )}
+
+            {submitStatus === 'error' && (
+              <div className="login-error-message">
+                <AlertCircle className="inline w-4 h-4 mr-2" style={{verticalAlign: 'middle'}} />
+                Registration failed. Please try again.
+                {errors.submit && <div className="mt-2 text-sm">{errors.submit}</div>}
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="login-form" style={{gap: '16px'}}>
+              <div className="login-section">
+                <h3 className="login-section__title">
+                  <User className="login-section__icon" />
+                  Account Information
+                </h3>
+                <div className="login-form-grid">
+                  <div className="login-field">
+                    <label htmlFor="username" className="login-label">
+                      Username *
+                    </label>
+                    <input
+                      id="username"
+                      type="text"
+                      name="username"
+                      value={formData.username}
+                      onChange={handleInputChange}
+                      className={`login-input ${errors.username ? 'login-input--error' : ''}`}
+                      placeholder="firstname.lastname"
+                    />
+                    {errors.username && (
+                      <p className="login-field__hint login-field__hint--error">{errors.username}</p>
+                    )}
+                  </div>
+
+                  <div className="login-field">
+                    <label htmlFor="email" className="login-label">
+                      <Mail className="login-label__icon" />
+                      Email *
+                    </label>
+                    <input
+                      id="email"
+                      type="email"
+                      name="email"
+                      value={formData.email}
+                      onChange={handleInputChange}
+                      className={`login-input ${errors.email ? 'login-input--error' : ''}`}
+                      placeholder="firstname.lastname@csucc.edu.ph"
+                    />
+                    {errors.email && (
+                      <p className="login-field__hint login-field__hint--error">{errors.email}</p>
+                    )}
+                  </div>
+
+                  <div className="login-field">
+                    <label htmlFor="password" className="login-label">
+                      Password *
+                    </label>
+                    <input
+                      id="password"
+                      type="password"
+                      name="password"
+                      value={formData.password}
+                      onChange={handleInputChange}
+                      className={`login-input ${errors.password ? 'login-input--error' : ''}`}
+                      placeholder="Enter password (min 6 characters)"
+                    />
+                    {errors.password && (
+                      <p className="login-field__hint login-field__hint--error">{errors.password}</p>
+                    )}
+                  </div>
+
+                  <div className="login-field">
+                    <label htmlFor="confirm_password" className="login-label">
+                      Re-enter Password *
+                    </label>
+                    <input
+                      id="confirm_password"
+                      type="password"
+                      name="confirm_password"
+                      value={formData.confirm_password}
+                      onChange={handleInputChange}
+                      className={`login-input ${errors.confirm_password ? 'login-input--error' : ''}`}
+                      placeholder="Confirm password"
+                    />
+                    {errors.confirm_password && (
+                      <p className="login-field__hint login-field__hint--error">{errors.confirm_password}</p>
+                    )}
+                  </div>
+
+                  <div className="login-field">
+                    <label htmlFor="role" className="login-label">
+                      Role *
+                    </label>
+                    <input
+                      id="role"
+                      type="text"
+                      name="role"
+                      value="User"
+                      readOnly
+                      className="login-input"
+                      style={{ cursor: 'not-allowed', backgroundColor: '#f3f4f6' }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="login-section">
+                <h3 className="login-section__title">
+                  <User className="login-section__icon" />
+                  Personal Information
+                </h3>
+                <div className="login-form-grid">
+                  <div className="login-field">
+                    <label htmlFor="first_name" className="login-label">
+                      First Name *
+                    </label>
+                    <input
+                      id="first_name"
+                      type="text"
+                      name="first_name"
+                      value={formData.first_name}
+                      onChange={handleInputChange}
+                      className={`login-input ${errors.first_name ? 'login-input--error' : ''}`}
+                      placeholder="Enter first name"
+                    />
+                    {errors.first_name && (
+                      <p className="login-field__hint login-field__hint--error">{errors.first_name}</p>
+                    )}
+                  </div>
+
+                  <div className="login-field">
+                    <label htmlFor="middle_name" className="login-label">
+                      Middle Name
+                    </label>
+                    <input
+                      id="middle_name"
+                      type="text"
+                      name="middle_name"
+                      value={formData.middle_name}
+                      onChange={handleInputChange}
+                      className={`login-input ${errors.middle_name ? 'login-input--error' : ''}`}
+                      placeholder="Enter middle name (optional)"
+                    />
+                    {errors.middle_name && (
+                      <p className="login-field__hint login-field__hint--error">{errors.middle_name}</p>
+                    )}
+                  </div>
+
+                  <div className="login-field">
+                    <label htmlFor="surname" className="login-label">
+                      Surname *
+                    </label>
+                    <input
+                      id="surname"
+                      type="text"
+                      name="surname"
+                      value={formData.surname}
+                      onChange={handleInputChange}
+                      className={`login-input ${errors.surname ? 'login-input--error' : ''}`}
+                      placeholder="Enter surname"
+                    />
+                    {errors.surname && (
+                      <p className="login-field__hint login-field__hint--error">{errors.surname}</p>
+                    )}
+                  </div>
+
+                  <div className="login-field">
+                    <label htmlFor="name_ext" className="login-label">
+                      Name Extension
+                    </label>
+                    <input
+                      id="name_ext"
+                      type="text"
+                      name="name_ext"
+                      value={formData.name_ext}
+                      onChange={handleInputChange}
+                      className={`login-input ${errors.name_ext ? 'login-input--error' : ''}`}
+                      placeholder="e.g., Jr., Sr., III (optional)"
+                    />
+                    {errors.name_ext && (
+                      <p className="login-field__hint login-field__hint--error">{errors.name_ext}</p>
+                    )}
+                  </div>
+
+                  <div className="login-field">
+                    <label htmlFor="sex" className="login-label">
+                      Sex *
+                    </label>
+                    <select
+                      id="sex"
+                      name="sex"
+                      value={formData.sex}
+                      onChange={handleInputChange}
+                      className={`login-input ${errors.sex ? 'login-input--error' : ''}`}
+                    >
+                      <option value="">Select sex</option>
+                      <option value="Male">Male</option>
+                      <option value="Female">Female</option>
+                    </select>
+                    {errors.sex && (
+                      <p className="login-field__hint login-field__hint--error">{errors.sex}</p>
+                    )}
+                  </div>
+
+                  <div className="login-field">
+                    <label htmlFor="birth_day" className="login-label">
+                      <Calendar className="login-label__icon" />
+                      Birth Date *
+                    </label>
+                    <input
+                      id="birth_day"
+                      type="date"
+                      name="birth_day"
+                      value={formData.birth_day}
+                      onChange={handleInputChange}
+                      className={`login-input ${errors.birth_day ? 'login-input--error' : ''}`}
+                    />
+                    {errors.birth_day && (
+                      <p className="login-field__hint login-field__hint--error">{errors.birth_day}</p>
+                    )}
+                  </div>
+
+                  <div className="login-field">
+                    <label htmlFor="age" className="login-label">
+                      Age
+                    </label>
+                    <input
+                      id="age"
+                      type="number"
+                      name="age"
+                      value={formData.age}
+                      onChange={handleInputChange}
+                      className="login-input"
+                      placeholder="Auto-calculated from birth date"
+                      readOnly
+                      style={{ backgroundColor: '#f3f4f6' }}
+                    />
+                  </div>
+
+                  <div className="login-field">
+                    <label htmlFor="contact_no" className="login-label">
+                      <Phone className="login-label__icon" />
+                      Contact Number *
+                    </label>
+                    <input
+                      id="contact_no"
+                      type="tel"
+                      name="contact_no"
+                      value={formData.contact_no}
+                      onChange={handleInputChange}
+                      className={`login-input ${errors.contact_no ? 'login-input--error' : ''}`}
+                      placeholder="Enter contact number"
+                    />
+                    {errors.contact_no && (
+                      <p className="login-field__hint login-field__hint--error">{errors.contact_no}</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="login-section">
+                <h3 className="login-section__title">
+                  <MapPin className="login-section__icon" />
+                  Address
+                </h3>
+                <div className="login-form-grid">
+                  <div className="login-field">
+                    <label htmlFor="street" className="login-label">
+                      Street *
+                    </label>
+                    <input
+                      id="street"
+                      type="text"
+                      name="street"
+                      value={formData.street}
+                      onChange={handleInputChange}
+                      className={`login-input ${errors.street ? 'login-input--error' : ''}`}
+                      placeholder="Enter street address"
+                    />
+                    {errors.street && (
+                      <p className="login-field__hint login-field__hint--error">{errors.street}</p>
+                    )}
+                  </div>
+
+                  <div className="login-field">
+                    <label htmlFor="barangay" className="login-label">
+                      Barangay *
+                    </label>
+                    <input
+                      id="barangay"
+                      type="text"
+                      name="barangay"
+                      value={formData.barangay}
+                      onChange={handleInputChange}
+                      className={`login-input ${errors.barangay ? 'login-input--error' : ''}`}
+                      placeholder="Enter barangay"
+                    />
+                    {errors.barangay && (
+                      <p className="login-field__hint login-field__hint--error">{errors.barangay}</p>
+                    )}
+                  </div>
+
+                  <div className="login-field">
+                    <label htmlFor="city" className="login-label">
+                      City *
+                    </label>
+                    <input
+                      id="city"
+                      type="text"
+                      name="city"
+                      value={formData.city}
+                      onChange={handleInputChange}
+                      className={`login-input ${errors.city ? 'login-input--error' : ''}`}
+                      placeholder="Enter city"
+                    />
+                    {errors.city && (
+                      <p className="login-field__hint login-field__hint--error">{errors.city}</p>
+                    )}
+                  </div>
+
+                  <div className="login-field">
+                    <label htmlFor="province" className="login-label">
+                      Province *
+                    </label>
+                    <input
+                      id="province"
+                      type="text"
+                      name="province"
+                      value={formData.province}
+                      onChange={handleInputChange}
+                      className={`login-input ${errors.province ? 'login-input--error' : ''}`}
+                      placeholder="Enter province"
+                    />
+                    {errors.province && (
+                      <p className="login-field__hint login-field__hint--error">{errors.province}</p>
+                    )}
+                  </div>
+
+                  <div className="login-field">
+                    <label htmlFor="postal_code" className="login-label">
+                      Postal Code
+                    </label>
+                    <input
+                      id="postal_code"
+                      type="text"
+                      name="postal_code"
+                      value={formData.postal_code}
+                      onChange={handleInputChange}
+                      className={`login-input ${errors.postal_code ? 'login-input--error' : ''}`}
+                      placeholder="Enter postal code (optional)"
+                    />
+                    {errors.postal_code && (
+                      <p className="login-field__hint login-field__hint--error">{errors.postal_code}</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div className="login-section">
+                <h3 className="login-section__title">
+                  <BookOpen className="login-section__icon" />
+                  Academic Information
+                </h3>
+                <div className="login-form-grid">
+                  <div className="login-field">
+                    <label htmlFor="school_id" className="login-label">
+                      School ID *
+                    </label>
+                    <input
+                      id="school_id"
+                      type="text"
+                      name="school_id"
+                      value={formData.school_id}
+                      onChange={handleInputChange}
+                      className={`login-input ${errors.school_id ? 'login-input--error' : ''}`}
+                      placeholder="Enter school ID"
+                    />
+                    {errors.school_id && (
+                      <p className="login-field__hint login-field__hint--error">{errors.school_id}</p>
+                    )}
+                  </div>
+
+                  <div className="login-field">
+                    <label htmlFor="year_level" className="login-label">
+                      Year Level *
+                    </label>
+                    <select
+                      id="year_level"
+                      name="year_level"
+                      value={formData.year_level}
+                      onChange={handleInputChange}
+                      className={`login-input ${errors.year_level ? 'login-input--error' : ''}`}
+                    >
+                      <option value="">Select year level</option>
+                      {years.map(year => (
+                        <option key={year} value={year}>{year}</option>
+                      ))}
+                    </select>
+                    {errors.year_level && (
+                      <p className="login-field__hint login-field__hint--error">{errors.year_level}</p>
+                    )}
+                  </div>
+
+                  <div className="login-field">
+                    <label htmlFor="school_department" className="login-label">
+                      School Department *
+                    </label>
+                    <select
+                      id="school_department"
+                      name="school_department"
+                      value={formData.school_department}
+                      onChange={handleInputChange}
+                      className={`login-input ${errors.school_department ? 'login-input--error' : ''}`}
+                    >
+                      <option value="">Select a department</option>
+                      {colleges.map(college => (
+                        <option key={college} value={college}>{college}</option>
+                      ))}
+                    </select>
+                    {errors.school_department && (
+                      <p className="login-field__hint login-field__hint--error">{errors.school_department}</p>
+                    )}
+                  </div>
+
+                  <div className="login-field">
+                    <label htmlFor="program" className="login-label">
+                      Program *
+                    </label>
+                    <select
+                      id="program"
+                      name="program"
+                      value={formData.program}
+                      onChange={handleInputChange}
+                      className={`login-input ${errors.program ? 'login-input--error' : ''}`}
+                      disabled={!formData.school_department}
+                    >
+                      <option value="">Select a program</option>
+                      {availablePrograms.map(program => (
+                        <option key={program} value={program}>{program}</option>
+                      ))}
+                    </select>
+                    {errors.program && (
+                      <p className="login-field__hint login-field__hint--error">{errors.program}</p>
+                    )}
+                  </div>
+
+                  <div className="login-field">
+                    <label htmlFor="section" className="login-label">
+                      Section *
+                    </label>
+                    <input
+                      id="section"
+                      type="text"
+                      name="section"
+                      value={formData.section}
+                      onChange={handleInputChange}
+                      className={`login-input ${errors.section ? 'login-input--error' : ''}`}
+                      placeholder="Enter section"
+                    />
+                    {errors.section && (
+                      <p className="login-field__hint login-field__hint--error">{errors.section}</p>
+                    )}
+                  </div>
+
+                  <div className="login-field">
+                    <label htmlFor="rfid" className="login-label">
+                      <CreditCard className="login-label__icon" />
+                      RFID *
+                    </label>
+                    <input
+                      id="rfid"
+                      type="text"
+                      name="rfid"
+                      value={formData.rfid}
+                      onChange={handleInputChange}
+                      className={`login-input ${errors.rfid ? 'login-input--error' : ''}`}
+                      placeholder="Enter RFID number"
+                    />
+                    {errors.rfid && (
+                      <p className="login-field__hint login-field__hint--error">{errors.rfid}</p>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={isSubmitting}
+                className="login-submit"
+              >
+                {isSubmitting ? 'Registering...' : 'Register Student'}
+              </button>
+            </form>
+
+            <div className="login-footer">
+              <p className="login-footer__text">
+                Already have an account?{' '}
+                <button
+                  type="button"
+                  onClick={() => navigate('/login')}
+                  className="login-footer__link"
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--login-accent-blue)',
+                    fontWeight: '700',
+                    cursor: 'pointer',
+                    textDecoration: 'underline'
+                  }}
+                >
+                  Log in here
+                </button>
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,94 @@
+
+---
+
+## 🖥️ Manual CMD Steps (Same as your script)
+
+### 🟢 1. Start MySQL
+
+Open **Command Prompt (Run as Administrator)** and type:
+
+```
+net start MySQL80
+```
+
+---
+
+### 🟢 2. Start PHP Backend Server
+
+Open a **new CMD window**:
+
+```
+cd /d C:\xampp_new\htdocs\UiAttend-rfid-attendance-system
+php -S localhost:8000
+```
+
+👉 Keep this window open.
+
+---
+
+### 🟢 3. Start Python RFID Bridge
+
+Open another **new CMD window**:
+
+```
+cd /d C:\xampp_new\htdocs\UiAttend-rfid-attendance-system
+python rfid_bridge.py
+```
+
+👉 Make sure Python is installed and added to PATH.
+
+---
+
+### 🟢 4. Start React Frontend
+
+Open another **new CMD window**:
+
+```
+cd /d C:\xampp_new\htdocs\UiAttend-rfid-attendance-system\frontend
+npm run dev
+```
+
+👉 Make sure Node.js is installed.
+
+---
+
+### 🟢 5. Open Browser
+
+After React starts, open:
+
+```
+http://localhost:3000
+```
+
+---
+
+## ⚡ Important Notes (so it won’t break)
+
+* You need **4 separate CMD windows** (one for each service)
+* Don’t close them while system is running
+* If `MySQL80` fails → check XAMPP if MySQL service name is different (sometimes just `mysql`)
+* If `python` not recognized → use:
+
+  ```
+  py rfid_bridge.py
+  ```
+
+---
+
+## 💡 Optional (Cleaner Way)
+
+If you want **one CMD but still manual control**, you can run them one-by-one using `start`:
+
+```
+start cmd /k "cd /d C:\xampp_new\htdocs\UiAttend-rfid-attendance-system && php -S localhost:8000"
+start cmd /k "cd /d C:\xampp_new\htdocs\UiAttend-rfid-attendance-system && python rfid_bridge.py"
+start cmd /k "cd /d C:\xampp_new\htdocs\UiAttend-rfid-attendance-system\frontend && npm start"
+```
+
+---
+
+If you want next level, I can help you:
+
+* auto-detect COM port (for Arduino RFID)
+* add error checking (if MySQL not started)
+* or convert this into a **GUI launcher (like a real app)** 👀
