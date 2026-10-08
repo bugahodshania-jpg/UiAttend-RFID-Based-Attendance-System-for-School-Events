@@ -1,0 +1,211 @@
+.role-row,
+.username-row,
+.step2-form-equal .password-row {
+  display: grid;
+  grid-template-columns: minmax(0, 560px) 280px;
+  gap: 20px;
+  align-items: start;
+}
+.role-row > .form-box,
+.username-row > .form-box,
+.step2-form-equal .password-fields {
+  width: 100%;
+}
+.step2-form-equal .password-fields .form-box .input-icon-wrap,
+.step2-form-equal .password-fields .form-box .password-wrapper {
+  width: 100%;
+}
+.step2-layout > .info-panel {
+  min-height: 340px;
+  padding: 22px 20px;
+  margin-bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.step2-layout > .info-panel .info-panel-icon {
+  width: 58px;
+  height: 58px;
+  margin-bottom: 16px;
+}
+.step2-layout > .info-panel .info-panel-icon i {
+  font-size: 1.4rem;
+}
+.step2-layout > .info-panel h3 {
+  font-size: 0.98rem;
+  margin-bottom: 10px;
+}
+.step2-layout > .info-panel p {
+  font-size: 0.82rem;
+}
+@media (max-width: 960px) {
+  .role-row,
+  .username-row,
+  .step2-form-equal .password-row {
+    grid-template-columns: 1fr;
+  }
+  .step2-layout > .info-panel {
+    min-height: 0;
+    padding: 20px;
+  }
+}
+
+.signin-card {
+  border-radius: 4px !important;
+  padding: 28px 30px !important;
+  border-color: #dbe3ee;
+}
+
+.add-user-container {
+  grid-template-columns: 1fr;
+  max-width: 880px;
+}
+
+.add-user-card {
+  max-width: 100%;
+}
+
+.simple-header {
+  margin-bottom: 24px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.simple-add-user {
+  display: grid;
+  gap: 18px;
+}
+
+.simple-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.role-full {
+  width: 100%;
+  max-width: calc((100% - 18px) / 2);
+}
+
+.simple-add-user .form-box {
+  min-width: 0;
+}
+
+.simple-add-user .form-box label {
+  display: block;
+  margin-bottom: 6px;
+  color: #0f172a;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.simple-add-user .form-box input,
+.simple-add-user .form-box select {
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 12px;
+  color: #0f172a;
+  background: #ffffff;
+  border: 1.5px solid #d1d5db;
+  border-radius: 2px;
+  font-size: 0.86rem;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.simple-add-user .form-box select {
+  appearance: none;
+  padding-right: 38px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%239ca3af' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+}
+
+.simple-add-user .form-box input:focus,
+.simple-add-user .form-box select:focus {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+.simple-add-user .form-box input[readonly] {
+  background: #f8fafc;
+  color: #475569;
+}
+
+.password-wrapper {
+  position: relative;
+}
+
+.password-wrapper input {
+  padding-right: 48px !important;
+}
+
+.password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: color 0.2s ease, background 0.2s ease;
+}
+
+.password-toggle:hover {
+  color: #0f172a;
+  background: #f1f5f9;
+}
+
+.simple-footer {
+  margin-top: 24px;
+}
+
+.simple-footer .btn-cancel,
+.simple-footer .btn-submit {
+  border-radius: 2px;
+}
+
+.field-hint {
+  margin-top: 6px;
+}
+
+.field-error {
+  color: #dc2626;
+  font-size: 0.82rem;
+  margin-top: 7px;
+}
+
+.form-error-banner {
+  margin: 10px 0 0;
+  color: #dc2626;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.simple-add-user .form-box input.is-invalid,
+.simple-add-user .form-box select.is-invalid {
+  border-color: #dc2626;
+}
+
+.simple-add-user .form-box input.is-invalid:focus,
+.simple-add-user .form-box select.is-invalid:focus {
+  border-color: #dc2626;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+}
+
+@media (max-width: 760px) {
+  .simple-form-row {
+    grid-template-columns: 1fr;
+  }
+
+  .role-full {
+    max-width: 100%;
+  }
+}

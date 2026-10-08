@@ -1,0 +1,11 @@
+# Organization management validation — 2026-10-08
+
+Production migration completed with a protected backup at database/backups/uiattend_event_db-20261008-184644.sql. Original-field fingerprints and counts matched before and after: 7 accounts, 5 schedule rows and 8 attendance records. Existing identities, public IDs, passwords, schedule IDs, historical names, IN/OUT punches and timestamps were preserved. The migration lock was cleared after completion.
+
+The production mapping report is database/backups/uiattend_event_db-mapping-report.json. All five legacy parent events need an academic-year mapping, and three Organization Admin accounts require explicit assignments. School values are also listed for Super Admin mapping. No authorization was inferred from event authorship.
+
+Isolated migration first apply and reruns preserved source data and user-edited master data. The integration suite passed 67 assertions, including primary assignment competition/rollback, audience AND/OR/deduplication, frozen rosters, registration deadlines, guests, concurrent duplicate scans, reader bindings, direct organization scoping, OTP/address throttling, invitation expiry/reuse, application review and religious consent. The HTTP suite passed 19 assertions for authentication, CSRF, altered IDs, legacy routes, exports, notifications, private downloads and the preserved device response contract. All 260 PHP files passed syntax checks.
+
+Desktop and mobile portal views were inspected. A dashboard preview with isolated synthetic test data is saved as organization-dashboard-preview.png. Organization Admin officers retained access to their personal attendance, including Pending expected sessions without punches. The restored public header was preserved.
+
+Operating defaults remain deliberate: no configured academic years or email allowlist; organizations Inactive with accreditation Unverified; no inferred administrator assignments; existing reader credential preserved but unbound. Complete [the setup guide](organization-management.md) before opening workflows. Live SMTP delivery and physical RFID hardware were not exercised; tests used the existing HTTP device contract and isolated database fixtures.

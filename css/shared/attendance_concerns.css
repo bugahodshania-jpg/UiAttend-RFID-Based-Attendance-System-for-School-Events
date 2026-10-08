@@ -1,0 +1,456 @@
+.concern-banner {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  border-radius: 2px;
+}
+
+.concern-banner-error {
+  color: #991b1b;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+}
+
+.text-center {
+  text-align: center;
+}
+
+.dash-table th.text-center,
+.dash-table td.text-center {
+  text-align: center;
+  vertical-align: middle;
+}
+
+.row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.row-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border-light);
+  background: var(--bg-white);
+  transition: all 0.18s ease;
+  color: var(--text-light);
+}
+
+.row-btn svg {
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+
+.row-btn:hover {
+  border-color: #bfdbfe;
+  background: var(--bg-light-blue);
+  color: var(--primary-blue);
+}
+
+.concerns-table-wrap {
+  overflow-x: hidden;
+}
+
+.concerns-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+
+.concerns-table th,
+.concerns-table td {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  vertical-align: middle;
+}
+
+.concerns-table th:nth-child(1),
+.concerns-table td:nth-child(1),
+.concerns-table th:nth-child(2),
+.concerns-table td:nth-child(2) {
+  width: 18%;
+}
+
+.concerns-table th:nth-child(3),
+.concerns-table td:nth-child(3) {
+  width: 10%;
+}
+
+.concerns-table th:nth-child(4),
+.concerns-table td:nth-child(4) {
+  width: 24%;
+}
+
+.concerns-table th:nth-child(5),
+.concerns-table td:nth-child(5) {
+  width: 10%;
+}
+
+.concerns-table th:nth-child(6),
+.concerns-table td:nth-child(6) {
+  width: 12%;
+}
+
+.concerns-table th:nth-child(7),
+.concerns-table td:nth-child(7) {
+  width: 8%;
+}
+
+.concerns-table .records-stack-td {
+  min-width: 0;
+  max-width: none;
+}
+
+.confirm-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: all 0.2s ease;
+  z-index: 1001;
+}
+
+.confirm-overlay.open {
+  display: flex;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.confirm-card {
+  position: relative;
+  width: 100%;
+  background: #fff;
+  border: 1px solid #E5E7EB;
+  border-radius: 2px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.10);
+  transform: translateY(14px) scale(0.98);
+  transition: transform 0.2s ease;
+}
+
+.confirm-overlay.open .confirm-card {
+  transform: translateY(0) scale(1);
+}
+
+.schedule-card,
+.concern-card {
+  max-width: 680px;
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  padding: 0;
+  text-align: left;
+}
+
+.concern-card form {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  margin: 0;
+}
+
+.concern-card .schedule-modal-head,
+.concern-card .concern-review-body,
+.concern-card .concern-review-actions {
+  padding: 20px 24px;
+}
+
+.concern-card .schedule-modal-head {
+  border-bottom: 1px solid var(--border-light);
+}
+
+.schedule-modal-head h3 {
+  margin: 0 0 6px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text-dark);
+}
+
+.schedule-modal-head p {
+  margin: 0;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  color: var(--text-light);
+}
+
+.concern-review-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.schedule-form-error {
+  margin: 0;
+  padding: 10px 12px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #991b1b;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 2px;
+}
+
+.schedule-form-error[hidden] {
+  display: none !important;
+}
+
+.concern-meta-grid,
+.concern-edit-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px 16px;
+  align-items: start;
+}
+
+.schedule-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.schedule-field.span-2 {
+  grid-column: 1 / -1;
+}
+
+.schedule-field label,
+.view-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-light);
+}
+
+.view-value {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-dark);
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.view-value-sub {
+  font-size: 0.76rem;
+  font-weight: 500;
+  color: var(--text-light);
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+.view-value-sub[hidden] {
+  display: none !important;
+}
+
+.concern-card .schedule-field input,
+.concern-card .schedule-field select,
+.concern-card .schedule-field textarea {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  font-family: inherit;
+  font-size: 0.86rem;
+  color: var(--text-dark);
+  background: var(--bg-white);
+  border: 1px solid var(--border-light);
+  border-radius: 2px;
+  padding: 0 11px;
+}
+
+.concern-card .schedule-field input,
+.concern-card .schedule-field select {
+  height: 40px;
+  min-height: 40px;
+}
+
+.concern-card .schedule-field textarea {
+  height: auto;
+  min-height: 104px;
+  padding: 10px 11px;
+  resize: vertical;
+  line-height: 1.45;
+}
+
+.concern-card .schedule-field input:focus,
+.concern-card .schedule-field select:focus,
+.concern-card .schedule-field textarea:focus {
+  outline: none;
+  border-color: rgba(37, 99, 235, 0.5);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.08);
+}
+
+.concern-message {
+  margin: 0;
+  min-height: 44px;
+  padding: 10px 12px;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--text-dark);
+  background: var(--bg-soft, #f8fafc);
+  border: 1px solid var(--border-light);
+  border-radius: 2px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.concern-review-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0;
+  border-top: 1px solid var(--border-light);
+  background: #fff;
+}
+
+.confirm-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.confirm-btn {
+  padding: 8px 20px;
+  min-width: 110px;
+  border-radius: 2px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  border: 1px solid transparent;
+}
+
+.confirm-cancel {
+  background: #fff;
+  border-color: #e2e8f0;
+  color: #64748b;
+}
+
+.confirm-cancel:hover {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: #475569;
+}
+
+.confirm-ok {
+  background: #10b981;
+  border-color: #10b981;
+  color: #fff;
+}
+
+.confirm-ok:hover {
+  background: #059669;
+  border-color: #059669;
+}
+
+.toast-success {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  z-index: 1100;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  width: 340px;
+  max-width: calc(100vw - 40px);
+  padding: 14px 18px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  border-left: 4px solid var(--primary-green);
+  border-radius: 2px;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+}
+
+.toast-icon {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--primary-green);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.toast-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.toast-content {
+  min-width: 0;
+  flex: 1;
+}
+
+.toast-content strong {
+  display: block;
+  font-size: 0.84rem;
+  color: #065f46;
+}
+
+.toast-content span {
+  display: block;
+  margin-top: 2px;
+  font-size: 0.76rem;
+  color: #047857;
+}
+
+.toast-close {
+  width: 22px;
+  height: 22px;
+  border: none;
+  background: transparent;
+  color: #065f46;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.toast-close svg {
+  width: 14px;
+  height: 14px;
+}
+
+.records-empty-row[hidden],
+#attendance-concerns-table tbody tr[hidden],
+.confirm-overlay[hidden] {
+  display: none !important;
+}
+
+@media (max-width: 720px) {
+  .concern-meta-grid,
+  .concern-edit-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .concern-review-actions {
+    justify-content: stretch;
+  }
+
+  .concern-review-actions .confirm-btn {
+    flex: 1;
+    min-width: 0;
+  }
+}

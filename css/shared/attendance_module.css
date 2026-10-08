@@ -1,0 +1,40 @@
+.attendance-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 56px 24px;
+  color: var(--text-light);
+}
+
+.attendance-empty-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
+  background: var(--bg-light-blue, #eff6ff);
+  color: var(--primary-blue, #2563eb);
+}
+
+.attendance-empty-icon svg {
+  width: 26px;
+  height: 26px;
+}
+
+.attendance-empty h4 {
+  margin: 0 0 6px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text-dark, #0f172a);
+}
+
+.attendance-empty p {
+  margin: 0;
+  max-width: 440px;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}

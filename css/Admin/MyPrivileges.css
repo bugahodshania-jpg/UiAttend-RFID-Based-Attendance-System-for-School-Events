@@ -1,0 +1,123 @@
+.span-12 {
+  grid-column: span 12;
+}
+
+.privilege-card-list {
+  display: grid;
+  gap: 6px;
+}
+
+.privilege-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-light);
+  border-radius: 2px;
+  background: var(--bg-white);
+}
+
+.privilege-item-icon {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 2px;
+  background: var(--bg-light-green);
+  color: var(--primary-green);
+}
+
+.privilege-item.is-denied {
+  background: #fffafa;
+  border-color: #fecaca;
+}
+
+.privilege-item.is-denied .privilege-item-icon {
+  background: var(--bg-light-red);
+  color: var(--accent-red);
+}
+
+.privilege-item-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.privilege-item-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.privilege-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 1px;
+}
+
+.privilege-item-head h4 {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-dark);
+}
+
+.privilege-item-copy p {
+  margin: 0;
+  font-size: 0.72rem;
+  line-height: 1.3;
+  color: var(--text-light);
+}
+
+.privilege-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: 36px 20px;
+}
+
+.privilege-empty-icon {
+  width: 52px;
+  height: 52px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 14px;
+  border-radius: 2px;
+  background: var(--bg-soft);
+  color: var(--text-light);
+}
+
+.privilege-empty-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.privilege-empty h4 {
+  margin: 0 0 6px;
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--text-dark);
+}
+
+.privilege-empty p {
+  margin: 0;
+  max-width: 420px;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--text-light);
+}
+
+@media (max-width: 768px) {
+  .span-12 {
+    grid-column: span 12;
+  }
+
+  .privilege-item-head {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

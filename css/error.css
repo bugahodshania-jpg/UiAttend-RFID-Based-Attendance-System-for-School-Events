@@ -1,0 +1,269 @@
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap');
+
+
+/* ===========================
+   COLOR VARIABLES
+=========================== */
+:root {
+    --primary: #083335;
+    --bg-light: #f7f9f8;
+    --text-dark: #1b1b1b;
+    --radius: 12px;
+    --transition: 0.3s ease;
+}
+
+/* RESET */
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: "Poppins", sans-serif;
+}
+
+/* GENERAL PAGE LAYOUT */
+html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg-light);
+    font-family: 'Poppins', sans-serif;
+
+}
+
+/* --------------------------------------
+   NAVBAR
+-------------------------------------- */
+/* NAVBAR */
+.navbar {
+
+
+    width: 100%;
+    background: #083335;
+    padding: 12px 0;
+    color: white;
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 99;
+}
+
+.nav-container {
+    width: 90%;
+    margin: auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+}
+
+.logo-image {
+    height: 40px;
+}
+
+
+
+/* Navigation Bar */
+.navbar {
+    background-color: #232e2e;
+    padding: 10px 0;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+
+.nav-container {
+    width: 90%;
+    max-width: 1200px;
+    padding: 0 0px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: auto;
+}
+
+.nav-logo {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+   
+}
+
+.logo-link {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    text-decoration: none;
+    transition: opacity 0.2s ease;
+}
+
+.logo-link:hover {
+    opacity: 0.8;
+}
+
+.logo-image {
+  width: 40px;
+  height: 40px;
+}
+
+.school-logo-image {
+    width: 55px;       /* adjust size here */
+    height: 55px;      /* keeps it small */
+    display: block;     /* allows centering */
+    margin: 0 auto 0px auto; /* centers it + adds spacing below */
+    margin-top: 0px;
+    padding: 0px;
+}
+
+/* TECHNOKEEPER LOGO TEXT */
+.nav-logo h2 {
+    font-family: 'Poppins', sans-serif;
+    color: #ffffff;
+    font-size: 1.5em;
+    font-weight: 600;
+    border-bottom: none !important;
+    padding-bottom: 0;
+    margin-bottom: 0;
+    letter-spacing: 1px;
+    margin-right: auto;
+    padding-left: 1.8px;
+
+}
+
+
+
+.nav-menu { display: flex; gap: 35px; }
+
+
+.nav-link {
+    border: none;
+    outline: none;
+    background: none;
+    color: #fff;
+    text-decoration: none;
+    font-weight: 400;
+    padding: 0px 0px;
+    border-radius: 8px;
+    transition: color 0.2s ease;
+
+}
+
+/* Clear text on hover/active: no box, no background */
+.nav-link:hover { background: transparent; transform: none; text-decoration: underline; }
+.nav-link.active { background: transparent; box-shadow: none; text-decoration: none; }
+
+.nav-links a:hover {
+  color: #c0f8d6;
+}
+
+
+/* --------------------------------------
+   ERROR CONTENT
+-------------------------------------- */
+.error-content {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 40px;
+    height: 85.3vh;
+
+}
+
+.error-container {
+    text-align: center;
+    padding: 45px 35px;
+    border-radius: 18px;
+    max-width: 450px;
+    width: 100%;
+}
+
+
+.error-icon i {
+    font-size: 55px;
+    color: #d9534f;
+    margin-bottom: 15px;
+}
+
+.error-title {
+    font-size: 130px;
+    font-weight: 795;
+    color: #275a52;
+}
+
+.error-subtitle {
+    font-size: 35px;
+    margin-top: 10px;
+    color: #202020;
+}
+
+.error-subtitle1 {
+    font-size: 30px;
+    margin-top: 0px;
+    color: #444;
+}
+
+.error-message {
+    margin-top: 10px;
+    color: #666;
+}
+
+/* --------------------------------------
+   BUTTONS
+-------------------------------------- */
+.error-actions {
+    margin-top: 25px;
+    display: flex;
+    gap: 15px;
+    justify-content: center;
+
+}
+
+.btn-primary, .btn-secondary {
+    padding: 6px 20px;
+    text-decoration: none;
+    font-weight: 500;
+    border-radius: 4px;
+    transition: 0.2s ease;
+}
+
+.btn-primary {
+    background: #0a1c1904;
+    border: solid 1px #788f8c3c;
+    color: #596966;
+}
+
+.btn-primary:hover {
+    background: #43625d22;
+}
+
+.btn-secondary {
+    background: #cfd7d4;
+    color: #333;
+}
+
+.btn-secondary:hover {
+    background: #bfc7c4;
+}
+
+/* --------------------------------------
+   FOOTER
+-------------------------------------- */
+
+
+/* Footer pinned */
+.footer {
+    background-color: #083335;
+  color: rgb(255, 255, 255);
+  text-align: center;
+  position: relative;
+  bottom: 0;
+  width: 100%;
+  padding: 7.5px 0;
+  
+  
+}
+
+.footer p {
+    color: rgb(255, 255, 255);
+    font-size: 12.6px;
+
+}

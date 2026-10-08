@@ -1,0 +1,60 @@
+
+<Files "error.css">
+	Require all denied
+	<If "%{HTTP_REFERER} =~ m#^http://localhost/UiAttend/#">
+		Require all granted
+	</If>
+</Files>
+
+<Files "home.css">
+	Require all denied
+	<If "%{HTTP_REFERER} =~ m#^http://localhost/UiAttend/#">
+		Require all granted
+	</If>
+</Files>
+
+<Files "login.css">
+	Require all denied
+	<If "%{HTTP_REFERER} =~ m#^http://localhost/UiAttend/#">
+		Require all granted
+	</If>
+</Files>
+
+<Files "register.css">
+	Require all denied
+	<If "%{HTTP_REFERER} =~ m#^http://localhost/UiAttend/#">
+		Require all granted
+	</If>
+</Files>
+
+<Files "security_questions.css">
+	Require all denied
+	<If "%{HTTP_REFERER} =~ m#^http://localhost/UiAttend/#">
+		Require all granted
+	</If>
+</Files>
+
+<Files "recovery.css">
+	Require all denied
+	<If "%{HTTP_REFERER} =~ m#^http://localhost/UiAttend/#">
+		Require all granted
+	</If>
+</Files>
+
+<Files "index.css">
+	Require all denied
+	<If "%{HTTP_REFERER} =~ m#^http://localhost/UiAttend/#">
+		Require all granted
+	</If>
+</Files>
+
+<Files "change_password.css">
+	Require all denied
+	<If "%{HTTP_REFERER} =~ m#^http://localhost/UiAttend/#">
+		Require all granted
+	</If>
+</Files>
+
+
+ErrorDocument 403 http://localhost/UiAttend/views/error.html
+

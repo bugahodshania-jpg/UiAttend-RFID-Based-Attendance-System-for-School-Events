@@ -1,0 +1,249 @@
+@import url('https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+
+/* security_questions.css - Step 2: Security Questions */
+
+:root {
+  --primary: #083335;
+  --bg-light: #f7f9f8;
+  --text-dark: #1b1b1b;
+  --radius: 12px;
+  --transition: 0.3s ease;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  font-family: "Poppins", sans-serif;
+}
+
+body {
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--bg-light);
+  display: flex;
+  flex-direction: column;
+}
+
+/* Navigation Bar */
+.navbar {
+    background-color: #083335;
+    padding: 10px 0;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+
+.nav-container {
+    width: 90%;
+    max-width: 1200px;
+    padding: 0 0px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: auto;
+}
+
+.nav-logo {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+   
+}
+
+.logo-link {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    text-decoration: none;
+    transition: opacity 0.2s ease;
+}
+
+.nav-links a:hover {
+  color: #c0f8d6;
+}
+
+.logo-link:hover {
+    opacity: 0.8;
+}
+
+.logo-image {
+  width: 40px;
+  height: 40px;
+}
+
+.school-logo-image {
+    width: 55px;       /* adjust size here */
+    height: 55px;      /* keeps it small */
+    display: block;     /* allows centering */
+    margin: 0 auto 0px auto; /* centers it + adds spacing below */
+    margin-top: 0px;
+    padding: 0px;
+}
+
+/* TECHNOKEEPER LOGO TEXT */
+.nav-logo h2 {
+    font-family: 'Poppins', sans-serif;
+    color: #ffffff;
+    font-size: 1.5em;
+    font-weight: 600;
+    border-bottom: none !important;
+    padding-bottom: 0;
+    margin-bottom: 0;
+    letter-spacing: 1px;
+    margin-right: auto;
+    padding-left: 1.8px;
+
+}
+
+
+
+.nav-menu { display: flex; gap: 35px; }
+
+
+.nav-link {
+    border: none;
+    outline: none;
+    background: none;
+    color: #fff;
+    text-decoration: none;
+    font-weight: 300;
+    padding: 0px 0px;
+    border-radius: 8px;
+    transition: color 0.2s ease;
+
+}
+
+/* Clear text on hover/active: no box, no background */
+.nav-link:hover { background: transparent; transform: none; text-decoration: underline; }
+.nav-link.active { background: transparent; box-shadow: none; text-decoration: none; }
+
+
+/* CONTENT */
+.main-content {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 20px;
+  height: 80vh;
+}
+.content-wrapper {
+  width: 90%;
+  max-width: 1200px;
+  height: 78vh;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #ffffff;
+  border-radius: var(--radius);
+  box-shadow: 0 4px 14px rgba(0,0,0,0.08);
+  overflow: hidden;
+  animation: slideIn 0.6s ease;
+}
+
+@keyframes slideIn {
+  from { opacity: 0; transform: translateY(20px);} 
+  to { opacity: 1; transform: translateY(0);} 
+}
+
+.form-section { padding: 30px; overflow-y: auto; }
+.form-header h1 { 
+    color: var(--primary); 
+    margin-bottom: 5px; 
+    font-size: 25px;
+}
+.form-header .subtitle { 
+    color: #444; 
+    margin-bottom: 25px; 
+    font-size: 12px;
+}
+    
+
+.form-box label { 
+  font-weight: 600; 
+  color: var(--text-dark); 
+}
+
+input, select {
+  width: 100%;
+  padding: 7px;
+  margin-top: 5px;
+  border-radius: 4px;
+  border: 1px solid #c9d5d2;
+  transition: var(--transition);
+
+}
+input:focus, select:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 6px rgba(39,90,82,0.3);
+}
+
+.password-wrapper {
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+.password-wrapper i {
+  position: absolute;
+  right: 12px;
+  cursor: pointer;
+  color: #777;
+}
+
+button {
+  width: 100%;
+  padding: 7px;
+  background: var(--primary);
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  margin-top: 25px;
+  cursor: pointer;
+  font-size: 16px;
+  transition: var(--transition);
+}
+button:hover {
+  background: #1d463f;
+}
+
+.image-section {
+  background: #e7f1ef;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+.hero-image {
+  width: 100%;
+  height: 100%;
+}
+
+/* Footer pinned */
+.footer {
+    background-color: #083335;
+  color: rgb(255, 255, 255);
+  text-align: center;
+  position: relative;
+  bottom: 0;
+  width: 100%;
+  padding: 6.6px 0px 6px 0px ;
+
+}
+
+.footer p {
+    color: rgb(255, 255, 255);
+    font-size: 12.6px;
+
+}
+
+/* MOBILE */
+@media (max-width: 768px) {
+  body { overflow-y: auto; }
+  .content-wrapper {
+    height: auto;
+    grid-template-columns: 1fr;
+  }
+  .image-section { display: none; }
+}

@@ -1,0 +1,20 @@
+# Database dumps and backups include account records and password hashes.
+database/backups/
+database/uiattend_event_db.sql
+database/UiAttend_db.sql
+
+# Mail account secrets stay on this computer.
+server/mail_config.php
+
+# Local runtime state
+server/.db_migrated
+server/.user_id_seq_2026
+
+# Student photos
+uploads/user_photos/*.jpg
+uploads/user_photos/*.jpeg
+uploads/user_photos/*.png
+uploads/user_photos/*.webp
+
+# Local editor files
+.vscode/

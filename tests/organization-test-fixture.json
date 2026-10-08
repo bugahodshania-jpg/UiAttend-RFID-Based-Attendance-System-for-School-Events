@@ -1,0 +1,10 @@
+{
+    "database": "uiattend_org_test_20261008",
+    "admin_username": "orgtest_admin1_1791455877",
+    "super_id": 1,
+    "guest_username": "orgtest_guest_1791455879",
+    "student_username": "orgtest_student1_1791455878",
+    "event_id": 25,
+    "other_event_id": 26,
+    "checks": 67
+}

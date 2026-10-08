@@ -1,0 +1,241 @@
+<?php
+include '../server/db.php';
+session_start();
+
+// Redirect if logged in
+if (isset($_SESSION['auth_user_id'])) {
+    header('Location: ./index.php');
+    exit();
+}
+
+// Fetch user by ID number and username
+function fetch_user($connect, $username, $idnum) {
+    $sql = "SELECT id, email, user_id, username FROM users WHERE user_id = ? AND username = ? LIMIT 1";
+    $stmt = mysqli_prepare($connect, $sql);
+    mysqli_stmt_bind_param($stmt, 'ss', $idnum, $username);
+    mysqli_stmt_execute($stmt);
+    $res = mysqli_stmt_get_result($stmt);
+    $user = $res ? mysqli_fetch_assoc($res) : null;
+    mysqli_stmt_close($stmt);
+    return $user;
+}
+
+// Fetch security questions
+function fetch_questions($connect, $user_id) {
+    $sql = "SELECT q1, a1, q2, a2, q3, a3 FROM user_security_questions WHERE user_id = ? LIMIT 1";
+    $stmt = mysqli_prepare($connect, $sql);
+    mysqli_stmt_bind_param($stmt, 'i', $user_id);
+    mysqli_stmt_execute($stmt);
+    $res = mysqli_stmt_get_result($stmt);
+    $row = $res ? mysqli_fetch_assoc($res) : null;
+    mysqli_stmt_close($stmt);
+    return $row;
+}
+
+// Handle POST for email/username submission
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['stage']) && $_POST['stage'] === 'email') {
+    $username = isset($_POST['username']) ? trim($_POST['username']) : '';
+    $idnum = isset($_POST['idnum']) ? trim($_POST['idnum']) : '';
+
+    // Validate username server-side
+    if ($username === '') {
+        header('Location: ./recover.php?error=empty_username');
+        exit();
+    }
+    if (!preg_match('/^[a-z]{2,}_[a-z]{2,}$/', $username)) {
+        header('Location: ./recover.php?error=invalid_username');
+        exit();
+    }
+
+    // Validate ID number server-side
+    if ($idnum === '') {
+        header('Location: ./recover.php?error=empty_id');
+        exit();
+    }
+    if (!preg_match('/^\d{4}-\d{4}$/', $idnum)) {
+        header('Location: ./recover.php?error=invalid_id');
+        exit();
+    }
+
+    $user = fetch_user($connect, $username, $idnum);
+    if (!$user) {
+        header('Location: ./recover.php?error=unknown_id');
+        exit();
+    }
+
+    $qs = fetch_questions($connect, (int)$user['id']);
+    if (!$qs) {
+        header('Location: ./recover.php?error=no_questions');
+        exit();
+    }
+
+    $_SESSION['recover_user_id'] = (int)$user['id'];
+    $_SESSION['recover_email'] = $user['email'];
+    $_SESSION['recover_username'] = $username; 
+    $_SESSION['recover_idnum'] = $idnum;      
+    header('Location: ./recover.php?step=questions');
+    exit();
+}
+
+// Handle POST for security answers
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['stage']) && $_POST['stage'] === 'answers') {
+    if (!isset($_SESSION['recover_user_id'])) {
+        header('Location: ./recover.php');
+        exit();
+    }
+
+    $user_id = (int)$_SESSION['recover_user_id'];
+    $qs = fetch_questions($connect, $user_id);
+    if (!$qs) {
+        header('Location: ./recover.php?error=no_questions');
+        exit();
+    }
+
+    $a1 = isset($_POST['a1']) ? trim($_POST['a1']) : '';
+    $a2 = isset($_POST['a2']) ? trim($_POST['a2']) : '';
+    $a3 = isset($_POST['a3']) ? trim($_POST['a3']) : '';
+
+    if ($a1 === '' || $a2 === '' || $a3 === '') {
+        header('Location: ./recover.php?step=questions&error=empty');
+        exit();
+    }
+
+    $ok = password_verify($a1, $qs['a1']) && password_verify($a2, $qs['a2']) && password_verify($a3, $qs['a3']);
+    if (!$ok) {
+        header('Location: ./recover.php?step=questions&error=mismatch');
+        exit();
+    }
+
+    $_SESSION['pw_reset_user_id'] = $user_id;
+    unset($_SESSION['recover_user_id'], $_SESSION['recover_email']);
+    header('Location: ./change_password.php');
+    exit();
+}
+
+// Determine stage
+$step = isset($_GET['step']) ? $_GET['step'] : 'email';
+$qs = null;
+if ($step === 'questions' && isset($_SESSION['recover_user_id'])) {
+    $qs = fetch_questions($connect, (int)$_SESSION['recover_user_id']);
+}
+?>
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Account Recovery | TechnoKeeper</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <link rel="stylesheet" href="../css/recovery.css?v=1.0" />
+</head>
+<body>
+  <nav class="navbar">
+    <div class="nav-container">
+      <div class="nav-logo">
+        <a onclick="getHome()" class="logo-link">
+          <img src="../images/system_logo.png" alt="TechnoKeeper" class="logo-image">
+          <h2>TechnoKeeper</h2>
+        </a>
+      </div>
+      <div class="nav-menu">
+        <a onclick="getLogin()" class="nav-link">Login</a>
+        <a onclick="getRegister()" class="nav-link">Register</a>
+      </div>
+    </div>
+  </nav>
+
+  <main class="main-content">
+    <div class="content-wrapper recover-layout">
+      <div class="form-section">
+        <div class="sq-container recover-narrow">
+          <?php if ($step !== 'questions' || !$qs) { ?>
+
+<form action="" method="POST" id="recover-email-form">
+  <input type="hidden" name="stage" value="email">
+    <div class="form-header">
+    <h1>Recover Account</h1>
+    <p class="subtitle">Enter your username and ID Number to verify your identity.</p>
+    </div>
+        <div class="form-group">
+        <div class="form-box span-two">
+            <label for="username">Username <span class="required">*</span></label>
+            <input type="text" id="username" name="username" placeholder="firstname_lastname" required>
+            <div id="username-error" class="error-inline"></div>
+        </div>
+        <br>
+        <div class="form-box span-two">
+            <label for="idnum">ID Number <span class="required">*</span></label>
+            <input type="text" id="idnum" name="idnum" placeholder="xxxx-xxxx" required>
+            <div id="idnum-error" class="error-inline"></div>
+        </div>
+        </div>
+        <div class="form-actions">
+          <button type="submit">Continue</button>
+      </div>
+</form>
+          <?php } else { ?>
+          <form action="" method="POST" id="recover-answers-form" novalidate>
+            <input type="hidden" name="stage" value="answers" />
+            <div class="form-header">
+              <h1>Answer Security Questions</h1>
+              <p class="subtitle">Answer all 3 correctly to reset your password.</p>
+
+
+              <?php if (isset($_SESSION['recover_username'], $_SESSION['recover_idnum'])): ?>
+                <p class="subtitle">
+                  ID Number: <strong><?php echo htmlspecialchars($_SESSION['recover_idnum']); ?></strong><br>
+                  Username: <strong><?php echo htmlspecialchars($_SESSION['recover_username']); ?></strong>
+                </p>
+              <?php endif; ?>
+
+            </div>
+
+            <div class="form-group" style="display:grid;grid-template-columns:1fr;gap:12px;">
+              <div class="form-box span-two">
+                <label for="a1"><?php echo htmlspecialchars($qs['q1']); ?> <span class="required">*</span></label>
+                <div class="password-wrapper">
+                  <input type="password" id="a1" name="a1" required />
+                  <i class="fa-solid fa-eye-slash" id="eyeicon-a1"></i>
+                </div>
+              </div>
+
+              <div class="form-box span-two">
+                <label for="a2"><?php echo htmlspecialchars($qs['q2']); ?> <span class="required">*</span></label>
+                <div class="password-wrapper">
+                  <input type="password" id="a2" name="a2" required />
+                  <i class="fa-solid fa-eye-slash" id="eyeicon-a2"></i>
+                </div>
+              </div>
+
+              <div class="form-box span-two">
+                <label for="a3"><?php echo htmlspecialchars($qs['q3']); ?> <span class="required">*</span></label>
+                <div class="password-wrapper">
+                  <input type="password" id="a3" name="a3" required />
+                  <i class="fa-solid fa-eye-slash" id="eyeicon-a3"></i>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-actions">
+              <button type="submit">Verify</button>
+            </div>
+          </form>
+          <?php } ?>
+        </div>
+      </div>
+      <div class="image-section">
+        <img src="../images/imag.png" alt="TechnoKeeper" class="hero-image" />
+      </div>
+    </div>
+  </main>
+
+  <footer class="footer">
+      <p>© 2025 TechnoKeeper | All Rights Reserved</p>
+  </footer>
+  <script src="../javascript/sq.js"></script>
+  <script src="../javascript/recover.js"></script>
+  <script src="../javascript/routing.js"></script>
+</body>
+</html>

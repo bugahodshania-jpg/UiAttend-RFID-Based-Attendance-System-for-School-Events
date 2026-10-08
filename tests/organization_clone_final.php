@@ -1,0 +1,1 @@
+<?php if(PHP_SAPI!=='cli')exit; $argv[1]='uiattend_org_test_final';require __DIR__.'/organization_clone.php';

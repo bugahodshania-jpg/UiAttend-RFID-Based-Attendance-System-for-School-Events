@@ -1,0 +1,9 @@
+<?php
+require_once __DIR__.'/organization_session.php';orgStartSession();require_once __DIR__.'/db.php';require_once __DIR__.'/organization_accounts.php';
+try{orgRequireReady($connect);$actor=orgRequireActor($connect);$action=$_POST['action']??$_GET['action']??'';
+ if($action==='csv_template'){orgRequireSuper($connect);$membership=($_GET['type']??'')==='membership';header('Content-Type: text/csv');header('Content-Disposition: attachment; filename="'.($membership?'memberships':'enrollments').'-template.csv"');$out=fopen('php://output','w');fputcsv($out,$membership?['student_id','organization_id','academic_year_id','position','status']:['student_id','academic_year_id','college_id','program_id','year_level','section_id','nstp_organization_id']);fclose($out);exit;}
+ orgCheckCsrf();$oid=(int)($_POST['organization_id']??0);$year=(int)($_POST['academic_year_id']??0);if(!orgCanManage($connect,$oid,$year,true))throw new DomainException('Organization access denied.');
+ if($action==='preview_audience'){$targets=orgValidateTargets($connect,$_POST['targets']??[]);$payload=['ok'=>true,'count'=>count(orgEligibleIds($connect,$year,$targets))];}
+ elseif($action==='default_audience'){$payload=['ok'=>true,'targets'=>orgQuery($connect,'SELECT group_number,audience_type,reference_value FROM organization_default_audiences WHERE organization_id=?',[$oid])];}else throw new DomainException('Unknown action.');
+ header('Content-Type: application/json');echo json_encode($payload);
+}catch(DomainException$e){http_response_code(403);header('Content-Type: application/json');echo json_encode(['ok'=>false,'message'=>$e->getMessage()]);}catch(Throwable$e){error_log($e->getMessage());http_response_code(503);header('Content-Type: application/json');echo json_encode(['ok'=>false,'message'=>'Organization service unavailable.']);}
