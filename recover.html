@@ -17,7 +17,7 @@ function fetch_user($connect, $username, $idnum) {
     $res = mysqli_stmt_get_result($stmt);
     $user = $res ? mysqli_fetch_assoc($res) : null;
     mysqli_stmt_close($stmt);
-    return $user;
+    return $user; 
 }
 
 // Fetch security questions
