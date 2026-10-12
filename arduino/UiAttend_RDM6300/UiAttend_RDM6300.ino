@@ -511,7 +511,7 @@ void pollSchedule(bool redraw) {
 
 void buzz(unsigned int freq, unsigned int ms) {
   tone(BUZZER_PIN, freq, ms);
-  delay(ms + 40);
+  delay(ms + 50);
   noTone(BUZZER_PIN);
 }
 
@@ -526,29 +526,29 @@ void playBeeps(unsigned int freq, unsigned int ms, uint8_t count, unsigned int g
 
 void playScanSound(const String &status, const String &error) {
   if (error == "no_event") {
-    buzz(520, 140);
-    buzz(820, 140);
-    buzz(1240, 220);
+    buzz(2000, 140);
+    buzz(2000, 140);
+    buzz(2500, 220);
     return;
   }
   if (error == "already_in" || error == "already_out") {
-    playBeeps(1600, 120, 2, 80);
+    playBeeps(2500, 120, 2, 80);
     return;
   }
   if (status == "On Time") {
-    buzz(2000, 2000);
+    buzz(3000, 500);
     return;
   }
   if (status == "Late") {
-    playBeeps(980, 450, 2, 200);
+    playBeeps(2500, 450, 2, 200);
     return;
   }
   if (status == "Absent") {
-    playBeeps(360, 300, 3, 180);
+    playBeeps(2000, 300, 3, 180);
     return;
   }
   if (status == "Not Register") {
-    playBeeps(220, 2000, 3, 400);
+    playBeeps(2500, 2000, 3, 400);
   }
 }
 

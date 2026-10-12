@@ -19,8 +19,15 @@ $account = [
     'username' => '',
     'email' => '',
     'role' => $sessionRole,
+    'first_name' => '',
+    'middle_name' => '',
+    'last_name' => '',
+    'extension_name' => '',
+    'date_of_birth' => '',
+    'age' => '',
+    'sex' => '',
 ];
-if ($stmt = mysqli_prepare($connect, "SELECT user_id, username, email, role FROM users WHERE id = ? LIMIT 1")) {
+if ($stmt = mysqli_prepare($connect, "SELECT user_id, username, email, role, first_name, middle_name, last_name, extension_name, date_of_birth, age, sex FROM users WHERE id = ? LIMIT 1")) {
     mysqli_stmt_bind_param($stmt, 'i', $authUserId);
     mysqli_stmt_execute($stmt);
     $res = mysqli_stmt_get_result($stmt);
@@ -195,34 +202,34 @@ if (isset($_GET['error'])) {
                                 </div>
                                 <div class="form-box">
                                     <label for="fname">First Name <span class="required">*</span></label>
-                                    <input type="text" id="fname" name="fname" placeholder="Enter your first name" required>
+                                    <input type="text" id="fname" name="fname" placeholder="Enter your first name" required value="<?php echo htmlspecialchars((string)($account['first_name'] ?? '')); ?>">
                                 </div>
                                 <div class="form-box">
                                     <label for="mname">Middle Name <span class="optional">(Optional)</span></label>
-                                    <input type="text" id="mname" name="mname" placeholder="Enter your middle name">
+                                    <input type="text" id="mname" name="mname" placeholder="Enter your middle name" value="<?php echo htmlspecialchars((string)($account['middle_name'] ?? '')); ?>">
                                 </div>
                                 <div class="form-box">
                                     <label for="lname">Last Name <span class="required">*</span></label>
-                                    <input type="text" id="lname" name="lname" placeholder="Enter your last name" required>
+                                    <input type="text" id="lname" name="lname" placeholder="Enter your last name" required value="<?php echo htmlspecialchars((string)($account['last_name'] ?? '')); ?>">
                                 </div>
                                 <div class="form-box">
                                     <label for="ename">Extension Name <span class="optional">(Optional)</span></label>
-                                    <input type="text" id="ename" name="ename" placeholder="e.g. Jr., III, Sr.">
+                                    <input type="text" id="ename" name="ename" placeholder="e.g. Jr., III, Sr." value="<?php echo htmlspecialchars((string)($account['extension_name'] ?? '')); ?>">
                                 </div>
                                 <div class="form-box">
                                     <label for="bday">Date of Birth <span class="required">*</span></label>
-                                    <input type="date" id="bday" name="bday" onchange="calculateAge()">
+                                    <input type="date" id="bday" name="bday" onchange="calculateAge()" value="<?php echo htmlspecialchars(substr((string)($account['date_of_birth'] ?? ''), 0, 10)); ?>">
                                 </div>
                                 <div class="form-box">
                                     <label for="age">Age</label>
-                                    <input type="text" id="age" name="age" readonly placeholder="Age will auto-calculate" class="input-disabled">
+                                    <input type="text" id="age" name="age" readonly placeholder="Age will auto-calculate" class="input-disabled" value="<?php echo htmlspecialchars((string)($account['age'] ?? '')); ?>">
                                 </div>
                                 <div class="form-box">
                                     <label for="sex">Sex <span class="required">*</span></label>
                                     <select name="sex" id="sex" required>
                                         <option value="">Select sex</option>
-                                        <option value="Male">Male</option>
-                                        <option value="Female">Female</option>
+                                        <option value="Male"<?php echo ($account['sex'] ?? '') === 'Male' ? ' selected' : ''; ?>>Male</option>
+                                        <option value="Female"<?php echo ($account['sex'] ?? '') === 'Female' ? ' selected' : ''; ?>>Female</option>
                                     </select>
                                 </div>
                             </div>

@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/attendance_events.php';
+require_once __DIR__ . '/scanned_uids.php';
 
 function ensureAttendanceRecordsTable($connect) {
     static $done = false;
@@ -346,6 +347,9 @@ function saveUnregisteredAttendancePunch($connect, $rfid, array $event, $punchAt
     $eventId = (int)($event['id'] ?? 0);
     if ($rfid === '' || $eventName === '' || $organization === '' || $eventDate === '' || $session === '') {
         return ['ok' => false, 'error' => 'save'];
+    }
+    if (function_exists('recordScannedUnregisteredUid')) {
+        recordScannedUnregisteredUid($connect, $rfid, $punchAt);
     }
 
     $existing = getUnregisteredAttendanceRecord($connect, $rfid, $eventName, $organization, $eventDate, $session);

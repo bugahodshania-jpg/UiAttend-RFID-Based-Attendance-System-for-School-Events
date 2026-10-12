@@ -8,6 +8,7 @@ define('UIATTEND_DEVICE_TOKEN', 'uiattend-rfid-2026');
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/live_attendance.php';
 require_once __DIR__ . '/attendance_records.php';
+require_once __DIR__ . '/scanned_uids.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -173,6 +174,10 @@ if (!preg_match('/^[A-Z0-9]{8,20}$/', $rfid)) {
 }
 
 if (!$event) {
+    $known = liveAttendanceFindStudent($connect, $rfid);
+    if (!$known) {
+        recordScannedUnregisteredUid($connect, $rfid);
+    }
     deviceAttendanceRespond(deviceAttendanceBasePayload($event, $rfid, false, '', '', '', 'No schedule right now', false, 'no_event', ''));
 }
 

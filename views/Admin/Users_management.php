@@ -562,14 +562,14 @@ function statusClass($active) {
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
                 </button>
             </div>
-            <?php elseif (isset($_GET['updated']) && ($_GET['updated'] === 'rfid' || $_GET['updated'] === 'rfid_taken')): ?>
+            <?php elseif (isset($_GET['updated']) && ($_GET['updated'] === 'rfid' || $_GET['updated'] === 'rfid_taken' || $_GET['updated'] === 'rfid_not_scanned')): ?>
             <div class="toast-success toast-error" id="toastUpdated">
                 <div class="toast-icon">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
                 </div>
                 <div class="toast-content">
                     <strong>RFID UID was not saved</strong>
-                    <span><?php echo $_GET['updated'] === 'rfid_taken' ? 'That RFID UID is already registered to another user.' : 'RFID UID must be 8–20 letters or numbers, with no spaces.'; ?></span>
+                    <span><?php echo $_GET['updated'] === 'rfid_taken' ? 'That RFID UID is already registered to another user.' : ($_GET['updated'] === 'rfid_not_scanned' ? 'Scan this card on the reader first. Enrollment only accepts a UID from Scanned UID.' : 'RFID UID must be 8–20 letters or numbers, with no spaces.'); ?></span>
                 </div>
                 <button type="button" class="toast-close" onclick="document.getElementById('toastUpdated').style.display='none'" aria-label="Close">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>

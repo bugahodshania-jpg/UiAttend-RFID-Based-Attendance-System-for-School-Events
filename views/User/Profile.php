@@ -489,6 +489,7 @@ if (isset($_GET['info_error'])) {
         'school_rfid' => 'Enter an RFID UID before saving school information.',
         'rfid' => 'RFID UID must be 8–20 letters or numbers, with no spaces.',
         'rfid_taken' => 'That RFID UID is already registered to another user.',
+        'rfid_not_scanned' => 'Scan this card on the reader first. Enrollment only accepts a UID from Scanned UID.',
         'school' => 'Something went wrong while saving school information. Please try again.',
         'save' => 'Something went wrong while saving your profile. Please try again.',
     ];

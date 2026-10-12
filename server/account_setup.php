@@ -565,6 +565,26 @@ function accountSetupDashboardUrl($role) {
     return accountSetupViewUrl('User/UserDashboard.php');
 }
 
+function accountSetupHasAddress($connect, $userId) {
+    $userId = (int)$userId;
+    if (!$connect || $userId <= 0) {
+        return false;
+    }
+    $complete = false;
+    if ($stmt = mysqli_prepare($connect, "SELECT street, barangay, city_municipality FROM user_addresses WHERE user_id = ? LIMIT 1")) {
+        mysqli_stmt_bind_param($stmt, 'i', $userId);
+        mysqli_stmt_execute($stmt);
+        $res = mysqli_stmt_get_result($stmt);
+        $row = $res ? mysqli_fetch_assoc($res) : null;
+        mysqli_stmt_close($stmt);
+        $complete = $row
+            && trim((string)($row['street'] ?? '')) !== ''
+            && trim((string)($row['barangay'] ?? '')) !== ''
+            && trim((string)($row['city_municipality'] ?? '')) !== '';
+    }
+    return $complete;
+}
+
 function getAccountSetupNeeds($connect, $userId) {
     $needs = [
         'otp' => false,
@@ -581,7 +601,7 @@ function getAccountSetupNeeds($connect, $userId) {
     ensureAccountSetupColumns($connect);
 
     $row = null;
-    if ($stmt = mysqli_prepare($connect, "SELECT first_name, last_name, IFNULL(must_change_password, 0) AS must_change_password, IFNULL(setup_required, 0) AS setup_required, IFNULL(email_verified, 0) AS email_verified FROM users WHERE id = ? LIMIT 1")) {
+    if ($stmt = mysqli_prepare($connect, "SELECT first_name, last_name, sex, date_of_birth, role, IFNULL(must_change_password, 0) AS must_change_password, IFNULL(setup_required, 0) AS setup_required, IFNULL(email_verified, 0) AS email_verified FROM users WHERE id = ? LIMIT 1")) {
         mysqli_stmt_bind_param($stmt, 'i', $userId);
         mysqli_stmt_execute($stmt);
         $res = mysqli_stmt_get_result($stmt);
@@ -592,8 +612,24 @@ function getAccountSetupNeeds($connect, $userId) {
         return $needs;
     }
 
-    $profileIncomplete = trim((string)($row['first_name'] ?? '')) === '' || trim((string)($row['last_name'] ?? '')) === '';
-    $setupRequired = ((int)($row['setup_required'] ?? 0) === 1) || $profileIncomplete;
+    $nameMissing = trim((string)($row['first_name'] ?? '')) === '' || trim((string)($row['last_name'] ?? '')) === '';
+    $detailsMissing = $nameMissing
+        || trim((string)($row['sex'] ?? '')) === ''
+        || trim((string)($row['date_of_birth'] ?? '')) === ''
+        || !accountSetupHasAddress($connect, $userId);
+    $isOrgAdmin = false;
+    if ((string)($row['role'] ?? '') === 'Admin') {
+        if ($scopeStmt = mysqli_prepare($connect, "SELECT 1 FROM attendance_admin_scopes WHERE user_id = ? LIMIT 1")) {
+            mysqli_stmt_bind_param($scopeStmt, 'i', $userId);
+            if (mysqli_stmt_execute($scopeStmt)) {
+                $scopeRes = mysqli_stmt_get_result($scopeStmt);
+                $isOrgAdmin = (bool)($scopeRes && mysqli_fetch_assoc($scopeRes));
+            }
+            mysqli_stmt_close($scopeStmt);
+        }
+    }
+    $profileIncomplete = $nameMissing || $detailsMissing;
+    $setupRequired = ((int)($row['setup_required'] ?? 0) === 1) || $nameMissing;
     $emailVerified = ((int)($row['email_verified'] ?? 0) === 1);
     if(function_exists('orgReady')&&orgReady($connect))$emailVerified=orgEmailVerified(orgOne($connect,'SELECT email,email_verified,verified_email FROM users WHERE id=?',[$userId])??[]);
 
@@ -611,7 +647,7 @@ function getAccountSetupNeeds($connect, $userId) {
 
     $needs['otp'] = !$emailVerified;
     $needs['password'] = $setupRequired && ((int)($row['must_change_password'] ?? 0) === 1);
-    $needs['profile'] = $setupRequired && $profileIncomplete;
+    $needs['profile'] = $profileIncomplete && ($setupRequired || $isOrgAdmin);
     $needs['security'] = $setupRequired && !$hasSq;
     $needs['any'] = $needs['otp'] || $needs['password'] || $needs['profile'] || $needs['security'];
     return $needs;

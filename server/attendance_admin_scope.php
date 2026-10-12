@@ -93,6 +93,25 @@ function attendanceAdminScopeLabel($scope) {
     return trim($organization . ' · ' . $range);
 }
 
+function attendanceStoredCatalogName($connect, $kind, $code) {
+    $code = trim((string)$code);
+    if (!$connect || $code === '') {
+        return '';
+    }
+    $table = $kind === 'college' ? 'colleges' : 'programs';
+    $name = '';
+    if ($stmt = mysqli_prepare($connect, "SELECT name FROM {$table} WHERE code = ? LIMIT 1")) {
+        mysqli_stmt_bind_param($stmt, 's', $code);
+        if (mysqli_stmt_execute($stmt)) {
+            $res = mysqli_stmt_get_result($stmt);
+            $row = $res ? mysqli_fetch_assoc($res) : null;
+            $name = trim((string)($row['name'] ?? ''));
+        }
+        mysqli_stmt_close($stmt);
+    }
+    return $name;
+}
+
 function attendanceAdminSchoolMatchSql($connect, $schoolAlias) {
     $scope = attendanceAdminScopeForSession($connect);
     if (!$scope) {
@@ -114,6 +133,10 @@ function attendanceAdminSchoolMatchSql($connect, $schoolAlias) {
         if (!empty($catalog[$value]['name'])) {
             $needles[] = $catalog[$value]['name'];
         }
+        $stored = attendanceStoredCatalogName($connect, 'college', $value);
+        if ($stored !== '') {
+            $needles[] = $stored;
+        }
     } elseif ($type === 'program') {
         $column = $schoolAlias . '.program';
         require_once __DIR__ . '/csu_programs.php';
@@ -123,6 +146,10 @@ function attendanceAdminSchoolMatchSql($connect, $schoolAlias) {
         }
         if (!empty($program['group'])) {
             $needles[] = $program['group'];
+        }
+        $stored = attendanceStoredCatalogName($connect, 'program', $value);
+        if ($stored !== '') {
+            $needles[] = $stored;
         }
     } else {
         return '';

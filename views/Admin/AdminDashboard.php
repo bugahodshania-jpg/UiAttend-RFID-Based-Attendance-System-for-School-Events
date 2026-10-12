@@ -97,26 +97,25 @@ if ($connect) {
         if ($q && $r = mysqli_fetch_assoc($q)) { $stats['pending'] = (int)$r['c']; }
     }
 
-    /* Donut: share of accounts in view that are Approved */
-    if ($isOrganizationAdmin) {
-        $approved = $stats['total_users'];
-    } else {
-        $qr = mysqli_query($connect, "SELECT COUNT(*) AS c FROM users WHERE approval_status = 'Approved'");
-        $approved = 0;
-        if ($qr && ($rr = mysqli_fetch_assoc($qr))) { $approved = (int)$rr['c']; }
+    /* Donut and line: attendance records for the last 7 days */
+    require_once __DIR__ . '/../../server/attendance_records.php';
+    ensureAttendanceRecordsTable($connect);
+    $attendanceScopeSql = $isOrganizationAdmin ? attendanceAdminScopeSql($connect, 'r', 's', 'u', true) : '';
+    $attendanceFrom = " FROM attendance_records r LEFT JOIN users u ON u.id = r.user_id LEFT JOIN user_school_info s ON s.user_id = r.user_id WHERE r.event_date >= CURDATE() - INTERVAL 6 DAY" . $attendanceScopeSql;
+    $statusExpr = "CASE WHEN r.sign_out_at IS NOT NULL AND r.sign_out_status IS NOT NULL AND r.sign_out_status <> '' THEN r.sign_out_status ELSE r.sign_in_status END";
+    $donutPct = 0;
+    $q = mysqli_query($connect, "SELECT COUNT(*) AS total, SUM(CASE WHEN ($statusExpr) = 'On Time' THEN 1 ELSE 0 END) AS on_time" . $attendanceFrom);
+    if ($q && ($r = mysqli_fetch_assoc($q)) && (int)$r['total'] > 0) {
+        $donutPct = (int)round(((int)$r['on_time'] / (int)$r['total']) * 100);
     }
-    $donutPct = $stats['total_users'] > 0 ? (int)round($approved / $stats['total_users'] * 100) : 0;
 
-    /* Weekly registrations per day (last 7 days) */
+    /* Attendance records per day (last 7 days) */
     $dayCounts = [];
     for ($i = 6; $i >= 0; $i--) {
         $ts = strtotime('-' . $i . ' days', strtotime('today'));
         $dayCounts[date('Y-m-d', $ts)] = 0;
     }
-    $weekSql = $isOrganizationAdmin
-        ? "SELECT DATE(u.created_at) AS d, COUNT(*) AS c FROM users u LEFT JOIN user_school_info s ON s.user_id = u.id WHERE u.created_at >= CURDATE() - INTERVAL 6 DAY" . $studentScopeSql . " GROUP BY DATE(u.created_at)"
-        : "SELECT DATE(created_at) AS d, COUNT(*) AS c FROM users WHERE created_at >= CURDATE() - INTERVAL 6 DAY GROUP BY DATE(created_at)";
-    $q = mysqli_query($connect, $weekSql);
+    $q = mysqli_query($connect, "SELECT r.event_date AS d, COUNT(*) AS c" . $attendanceFrom . " GROUP BY r.event_date");
     if ($q) {
         while ($r = mysqli_fetch_assoc($q)) {
             if (isset($dayCounts[$r['d']])) $dayCounts[$r['d']] = (int)$r['c'];
@@ -216,7 +215,7 @@ $initial     = strtoupper(substr(trim($firstName !== '' ? $firstName : 'S'), 0, 
 $showUser    = $username !== '' ? htmlspecialchars($username) : '—';
 $showEmail   = $email !== '' ? htmlspecialchars($email) : '—';
 
-/* Weekly registrations are computed from the live DB above ($weekData). */
+/* Weekly attendance records are computed from the live DB above ($weekData). */
 if (empty($weekData)) {
     for ($i = 6; $i >= 0; $i--) {
         $weekData[] = ['day' => date('D', strtotime('-' . $i . ' days')), 'count' => 0, 'pct' => 0];
@@ -526,10 +525,10 @@ function actStatusClass($s) {
                 <div class="dash-card span-8">
                     <div class="dash-card-head">
                         <div>
-                            <h3><?php echo $isOrganizationAdmin ? 'Students this week' : 'Weekly Registrations'; ?></h3>
-                            <p><?php echo $isOrganizationAdmin ? 'New students in your scope, scaled to the busiest day.' : 'New accounts created per day (last 7 days), scaled to the busiest day.'; ?></p>
+                            <h3>Weekly Attendance</h3>
+                            <p><?php echo $isOrganizationAdmin ? 'Attendance records in your scope for the last 7 days, scaled to the busiest day.' : 'Attendance records per day for the last 7 days, scaled to the busiest day.'; ?></p>
                         </div>
-                        <div class="chart-donut" title="<?php echo $donutPct; ?>% of accounts are approved">
+                        <div class="chart-donut" title="<?php echo $donutPct; ?>% of this week's attendance records are On Time">
                             <svg viewBox="0 0 64 64">
                                 <circle cx="32" cy="32" r="26" fill="none" stroke="#e2e8f0" stroke-width="7"></circle>
                                 <circle cx="32" cy="32" r="26" fill="none" stroke="url(#donutGrad)" stroke-width="7"
@@ -546,7 +545,7 @@ function actStatusClass($s) {
                         </div>
                     </div>
                     <div class="line-chart">
-                        <svg viewBox="0 0 <?php echo $LC_W . ' ' . $LC_H; ?>" role="img" aria-label="Weekly activity line graph">
+                        <svg viewBox="0 0 <?php echo $LC_W . ' ' . $LC_H; ?>" role="img" aria-label="Weekly attendance records line graph">
                             <defs>
                                 <linearGradient id="lineGrad" gradientUnits="userSpaceOnUse"
                                                 x1="<?php echo $mL; ?>" y1="0" x2="<?php echo $LC_W - $mR; ?>" y2="0">
@@ -580,7 +579,7 @@ function actStatusClass($s) {
                             <!-- Points -->
                             <?php foreach ($pts as $p): ?>
                                 <g class="lc-point">
-                                    <title><?php echo $p['day']; ?> — <?php echo $p['count']; ?> new account<?php echo $p['count'] === 1 ? '' : 's'; ?></title>
+                                    <title><?php echo $p['day']; ?> — <?php echo $p['count']; ?> attendance record<?php echo $p['count'] === 1 ? '' : 's'; ?></title>
                                     <circle class="lc-dot-bg" cx="<?php echo round($p['x'], 1); ?>" cy="<?php echo round($p['y'], 1); ?>"
                                             r="11"></circle>
                                     <circle cx="<?php echo round($p['x'], 1); ?>" cy="<?php echo round($p['y'], 1); ?>"

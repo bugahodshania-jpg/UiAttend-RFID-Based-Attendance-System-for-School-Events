@@ -1392,9 +1392,10 @@ document.addEventListener('DOMContentLoaded', function () {
             return false;
         }
         var err = document.getElementById('rfid_uid-error');
-        if (!(err && /already/i.test(err.textContent || ''))) {
-            clearErrorMessage('rfid_uid');
+        if (err && /already registered|scan this card/i.test(err.textContent || '')) {
+            return false;
         }
+        clearErrorMessage('rfid_uid');
         return true;
     }
 
@@ -1409,6 +1410,8 @@ document.addEventListener('DOMContentLoaded', function () {
                     var response = JSON.parse(xhr.responseText || '{}');
                     if (response.exists === true) {
                         showErrorMessage('rfid_uid', 'This RFID UID is already registered.');
+                    } else if (response.scanned === false) {
+                        showErrorMessage('rfid_uid', 'Scan this card on the reader first. Enrollment only accepts a UID from Scanned UID.');
                     } else if (validateRfid()) {
                         clearErrorMessage('rfid_uid');
                     }
@@ -1690,6 +1693,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 clearErrorMessage('rfid_uid');
                 return;
             }
+            clearErrorMessage('rfid_uid');
             if (!validateRfid()) return;
             rfidTimeout = setTimeout(function () {
                 checkRfidExists(rfidEl.value);

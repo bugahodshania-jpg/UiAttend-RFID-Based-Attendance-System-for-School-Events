@@ -822,6 +822,8 @@ function statusClass($active) {
                     $updatedErrMsg = 'The Inactive Super Admin account cannot be edited. You can still reset the password from Actions.';
                 } elseif ($updatedErr === 'rfid_taken') {
                     $updatedErrMsg = 'That RFID UID is already registered to another user.';
+                } elseif ($updatedErr === 'rfid_not_scanned') {
+                    $updatedErrMsg = 'Scan this card on the reader first. Enrollment only accepts a UID from Scanned UID.';
                 } elseif ($updatedErr === 'rfid') {
                     $updatedErrMsg = 'RFID UID must be 8–20 letters or numbers, with no spaces.';
                 } elseif ($updatedErr === 'school_required') {

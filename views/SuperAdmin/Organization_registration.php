@@ -109,9 +109,12 @@ if ($connect) {
 $attendancePageTitle = 'Organization Registration | UiAttend';
 $attendanceTopbar = 'Organization Registration';
 $attendanceBadge = 'REGISTRATION';
-$attendanceHeadingHtml = 'Registered Organization';
+$attendanceHeadingHtml = 'Registered <span class="gradient-text">Organization</span>';
 $attendanceSubtitle = 'Choose the organization and the students this admin will handle.';
 $attendanceCustomMain = __DIR__ . '/../shared/organization_registration_main.php';
-$attendanceExtraCss = ['../../css/shared/event_configuration.css?v=1.6'];
+$attendanceExtraCss = [
+    '../../css/shared/event_configuration.css?v=1.6',
+    '../../css/shared/attendance_records.css?v=1.8',
+];
 
 include __DIR__ . '/_attendance_layout.php';

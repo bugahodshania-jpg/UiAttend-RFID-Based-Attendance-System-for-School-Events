@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__ . '/scanned_uids.php';
+
 function attendanceSchoolCatalog() {
     static $cached = null;
     if ($cached !== null) {
@@ -124,8 +126,11 @@ function saveUserRfidUid($connect, $userId, $rfidUid) {
     if ($rfidUid !== '' && !preg_match('/^[A-Z0-9]{8,20}$/', $rfidUid)) {
         return 'rfid';
     }
-    if ($rfidUid !== '' && rfidUidIsTaken($connect, $rfidUid, $userId)) {
-        return 'rfid_taken';
+    $scanError = function_exists('scannedUidEnrollmentError')
+        ? scannedUidEnrollmentError($connect, $rfidUid, $userId)
+        : '';
+    if ($scanError !== '') {
+        return $scanError;
     }
 
     $exists = false;
@@ -137,6 +142,8 @@ function saveUserRfidUid($connect, $userId, $rfidUid) {
         mysqli_stmt_close($stmt);
     }
 
+    $previous = userSchoolInfoRow($connect, $userId);
+    $previousUid = (string)($previous['rfid_uid'] ?? '');
     if ($exists) {
         if ($rfidUid === '') {
             return '';
@@ -146,6 +153,9 @@ function saveUserRfidUid($connect, $userId, $rfidUid) {
             mysqli_stmt_bind_param($stmt, 'si', $rfidUid, $userId);
             $ok = mysqli_stmt_execute($stmt);
             mysqli_stmt_close($stmt);
+        }
+        if ($ok && function_exists('commitScannedUidEnrollment')) {
+            commitScannedUidEnrollment($connect, $userId, $rfidUid, $previousUid);
         }
         return $ok ? '' : 'rfid';
     }
@@ -163,6 +173,9 @@ function saveUserRfidUid($connect, $userId, $rfidUid) {
         mysqli_stmt_bind_param($stmt, 'isssss', $userId, $rfidUid, $college, $program, $year, $photo);
         $ok = mysqli_stmt_execute($stmt);
         mysqli_stmt_close($stmt);
+    }
+    if ($ok && function_exists('commitScannedUidEnrollment')) {
+        commitScannedUidEnrollment($connect, $userId, $rfidUid, $previousUid);
     }
     return $ok ? '' : 'rfid';
 }
@@ -239,6 +252,10 @@ function validateSchoolInfo($connect, array $input, $requirePhotoData = true) {
     }
     if (!preg_match('/^[A-Z0-9]{8,20}$/', $rfid)) {
         return ['ok' => false, 'error' => 'rfid'];
+    }
+    $scanError = function_exists('scannedUidEnrollmentError') ? scannedUidEnrollmentError($connect, $rfid, 0) : '';
+    if ($scanError !== '') {
+        return ['ok' => false, 'error' => $scanError];
     }
     $catalog = attendanceSchoolCatalog();
     if (!isset($catalog[$college]) || !in_array($program, $catalog[$college], true)) {
@@ -385,8 +402,11 @@ function saveUserSchoolProfile($connect, $userId, array $input, $allowBlank = fa
         if (!preg_match('/^[A-Z0-9]{8,20}$/', $rfid)) {
             return 'rfid';
         }
-        if (rfidUidIsTaken($connect, $rfid, $userId)) {
-            return 'rfid_taken';
+        $scanError = function_exists('scannedUidEnrollmentError')
+            ? scannedUidEnrollmentError($connect, $rfid, $userId)
+            : '';
+        if ($scanError !== '') {
+            return $scanError;
         }
         $rfidToStore = $rfid;
     }
@@ -411,6 +431,9 @@ function saveUserSchoolProfile($connect, $userId, array $input, $allowBlank = fa
             'photo_path' => $photo,
         ]);
     }
+    if ($ok && function_exists('commitScannedUidEnrollment')) {
+        commitScannedUidEnrollment($connect, $userId, $rfidToStore, (string)($existing['rfid_uid'] ?? ''));
+    }
     if ($ok && $existing && function_exists('orgReady') && orgReady($connect)) {
         $catalogRow = orgOne($connect, 'SELECT c.id college_id, p.id program_id FROM colleges c JOIN programs p ON p.college_id = c.id WHERE c.code = ? AND p.name = ?', [$college, $program]);
         if ($catalogRow) {
@@ -430,6 +453,11 @@ function insertUserSchoolInfo($connect, $userDbId, array $data) {
     $ok = false;
     if ($stmt = mysqli_prepare($connect, $sql)) {
         $rfid = (string)($data['rfid_uid'] ?? '');
+        $scanError = function_exists('scannedUidEnrollmentError') ? scannedUidEnrollmentError($connect, $rfid, $userDbId) : '';
+        if ($scanError !== '') {
+            mysqli_stmt_close($stmt);
+            return false;
+        }
         $college = (string)($data['college'] ?? '');
         $program = (string)($data['program'] ?? '');
         $year = (string)($data['year_level'] ?? '');
@@ -437,6 +465,9 @@ function insertUserSchoolInfo($connect, $userDbId, array $data) {
         mysqli_stmt_bind_param($stmt, 'isssss', $userDbId, $rfid, $college, $program, $year, $photo);
         $ok = mysqli_stmt_execute($stmt);
         mysqli_stmt_close($stmt);
+    }
+    if ($ok && function_exists('commitScannedUidEnrollment')) {
+        commitScannedUidEnrollment($connect, $userDbId, $rfid, '');
     }
     if($ok&&function_exists('orgReady')&&orgReady($connect)){$catalog=orgOne($connect,'SELECT c.id college_id,p.id program_id FROM colleges c JOIN programs p ON p.college_id=c.id WHERE c.code=? AND p.name=?',[$college,$program]);if($catalog)orgQuery($connect,'UPDATE user_school_info SET college_id=?,program_id=? WHERE user_id=?',[(int)$catalog['college_id'],(int)$catalog['program_id'],$userDbId]);}
     return $ok;

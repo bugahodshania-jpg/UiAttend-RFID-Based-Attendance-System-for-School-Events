@@ -775,6 +775,17 @@ img { max-width: 100%; display: block; }
   white-space: nowrap;
 }
 
+.stat-sub {
+  display: block;
+  max-width: 100%;
+  margin-top: 2px;
+  font-size: 0.68rem;
+  color: var(--text-light);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .stat-trend {
   position: absolute;
   top: 14px;

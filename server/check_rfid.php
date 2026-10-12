@@ -19,5 +19,9 @@ if ($rfid === '') {
 }
 
 $exists = function_exists('rfidUidIsTaken') ? rfidUidIsTaken($connect, $rfid) : false;
-echo json_encode(['exists' => $exists]);
+$scanned = true;
+if (!$exists && $rfid !== '' && function_exists('scannedUidEnrollmentError')) {
+    $scanned = scannedUidEnrollmentError($connect, $rfid, 0) !== 'rfid_not_scanned';
+}
+echo json_encode(['exists' => $exists, 'scanned' => $scanned]);
 @mysqli_close($connect);

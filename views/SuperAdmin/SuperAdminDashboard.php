@@ -33,6 +33,9 @@ $stats = [
     'staging' => 0,
     'pending' => 0,
 ];
+$activeEventPresent = 0;
+$activeEventAbsent = 0;
+$activeEventLabel = 'No active event';
 $donutPct = 0;
 $weekData = [];
 $recentRows = [];
@@ -55,11 +58,6 @@ if ($connect) {
     }
 
     /* Registered vs staging (same rules as Users Management) */
-    $allAccounts = 0;
-    $approvedCount = 0;
-    $q = mysqli_query($connect, "SELECT COUNT(*) AS c FROM users");
-    if ($q && $r = mysqli_fetch_assoc($q)) { $allAccounts = (int)$r['c']; }
-
     $q = mysqli_query(
         $connect,
         "SELECT u.first_name, u.last_name, u.role, u.is_blocked, u.is_superadmin_active,
@@ -74,7 +72,6 @@ if ($connect) {
     );
     if ($q) {
         while ($row = mysqli_fetch_assoc($q)) {
-            $approvedCount++;
             if (userManagementIsStaging($row)) {
                 $stats['staging']++;
             } else {
@@ -89,16 +86,33 @@ if ($connect) {
     $q = mysqli_query($connect, "SELECT COUNT(*) AS c FROM users WHERE approval_status = 'Pending'");
     if ($q && $r = mysqli_fetch_assoc($q)) { $stats['pending'] = (int)$r['c']; }
 
-    /* Donut: share of all accounts that are Approved */
-    $donutPct = $allAccounts > 0 ? (int)round($approvedCount / $allAccounts * 100) : 0;
+    /* Donut: On Time share of attendance records in the last 7 days */
+    require_once __DIR__ . '/../../server/attendance_records.php';
+    ensureAttendanceRecordsTable($connect);
+    $donutPct = 0;
+    $q = mysqli_query(
+        $connect,
+        "SELECT COUNT(*) AS total,
+                SUM(CASE WHEN (
+                    CASE
+                        WHEN r.sign_out_at IS NOT NULL AND r.sign_out_status IS NOT NULL AND r.sign_out_status <> '' THEN r.sign_out_status
+                        ELSE r.sign_in_status
+                    END
+                ) = 'On Time' THEN 1 ELSE 0 END) AS on_time
+         FROM attendance_records r
+         WHERE r.event_date >= CURDATE() - INTERVAL 6 DAY"
+    );
+    if ($q && ($r = mysqli_fetch_assoc($q)) && (int)$r['total'] > 0) {
+        $donutPct = (int)round(((int)$r['on_time'] / (int)$r['total']) * 100);
+    }
 
-    /* Weekly registrations per day (last 7 days) */
+    /* Attendance records per day (last 7 days) */
     $dayCounts = [];
     for ($i = 6; $i >= 0; $i--) {
         $ts = strtotime('-' . $i . ' days', strtotime('today'));
         $dayCounts[date('Y-m-d', $ts)] = 0;
     }
-    $q = mysqli_query($connect, "SELECT DATE(created_at) AS d, COUNT(*) AS c FROM users WHERE created_at >= CURDATE() - INTERVAL 6 DAY GROUP BY DATE(created_at)");
+    $q = mysqli_query($connect, "SELECT r.event_date AS d, COUNT(*) AS c FROM attendance_records r WHERE r.event_date >= CURDATE() - INTERVAL 6 DAY GROUP BY r.event_date");
     if ($q) {
         while ($r = mysqli_fetch_assoc($q)) {
             if (isset($dayCounts[$r['d']])) $dayCounts[$r['d']] = (int)$r['c'];
@@ -151,6 +165,49 @@ if ($connect) {
         $pendingDelete = (int)$dRow['c'];
     }
 
+    require_once __DIR__ . '/../../server/live_attendance.php';
+    $activeEvent = null;
+    $activeStart = 0;
+    $nowTs = time();
+    foreach (liveAttendanceTodayEvents($connect) as $eventRow) {
+        $startTs = attendanceEventWindowTimestamp($eventRow, 'time_start', $nowTs);
+        $absentTs = attendanceEventWindowTimestamp($eventRow, 'time_absent', $nowTs);
+        if (!$startTs || !$absentTs) {
+            continue;
+        }
+        if ($nowTs >= $startTs && $nowTs <= ($absentTs + 3600) && ($activeEvent === null || $startTs >= $activeStart)) {
+            $activeEvent = $eventRow;
+            $activeStart = $startTs;
+        }
+    }
+    if ($activeEvent) {
+        $activeEventLabel = trim((string)($activeEvent['event_name'] ?? ''));
+        $activeSession = trim((string)($activeEvent['session'] ?? ''));
+        if ($activeSession !== '') {
+            $activeEventLabel .= ' · ' . $activeSession;
+        }
+        $statusColumn = strtoupper((string)($activeEvent['attendance_type'] ?? '')) === 'OUT' ? 'sign_out_status' : 'sign_in_status';
+        $eventName = (string)($activeEvent['event_name'] ?? '');
+        $organizationName = (string)($activeEvent['organization_name'] ?? '');
+        $eventDate = substr((string)($activeEvent['event_date'] ?? ''), 0, 10);
+        $sessionName = (string)($activeEvent['session'] ?? '');
+        $countSql = "SELECT
+                SUM(CASE WHEN $statusColumn IN ('On Time', 'Late') THEN 1 ELSE 0 END) AS present_count,
+                SUM(CASE WHEN $statusColumn = 'Absent' THEN 1 ELSE 0 END) AS absent_count
+            FROM attendance_records
+            WHERE event_name = ? AND organization_name = ? AND event_date = ? AND session = ?";
+        if ($countStmt = mysqli_prepare($connect, $countSql)) {
+            mysqli_stmt_bind_param($countStmt, 'ssss', $eventName, $organizationName, $eventDate, $sessionName);
+            mysqli_stmt_execute($countStmt);
+            $countRes = mysqli_stmt_get_result($countStmt);
+            if ($countRes && ($countRow = mysqli_fetch_assoc($countRes))) {
+                $activeEventPresent = (int)($countRow['present_count'] ?? 0);
+                $activeEventAbsent = (int)($countRow['absent_count'] ?? 0);
+            }
+            mysqli_stmt_close($countStmt);
+        }
+    }
+
     $notifications = getBellNotificationsForUser($connect, $userId, 5);
     $unreadNotifications = countUnreadNotifications($connect, $userId);
     $pendingConcerns = countPendingAttendanceConcerns($connect);
@@ -163,7 +220,7 @@ $initial     = strtoupper(substr(trim($firstName !== '' ? $firstName : 'S'), 0, 
 $showUser    = $username !== '' ? htmlspecialchars($username) : '—';
 $showEmail   = $email !== '' ? htmlspecialchars($email) : '—';
 
-/* Weekly registrations are computed from the live DB above ($weekData). */
+/* Weekly attendance records are computed from the live DB above ($weekData). */
 if (empty($weekData)) {
     for ($i = 6; $i >= 0; $i--) {
         $weekData[] = ['day' => date('D', strtotime('-' . $i . ' days')), 'count' => 0, 'pct' => 0];
@@ -250,7 +307,7 @@ function trendLabel($pct) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Super Admin Dashboard | UiAttend</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../../css/SuperAdmin/SuperAdminDashboard.css?v=4.8">
+    <link rel="stylesheet" href="../../css/SuperAdmin/SuperAdminDashboard.css?v=4.9">
     <link rel="stylesheet" href="../../css/shared/notifications.css?v=1.2">
 </head>
 
@@ -453,29 +510,33 @@ function trendLabel($pct) {
                         <span class="stat-label">New This Week</span>
                     </div>
                 </div>
-                <div class="stat-card">
-                    <div class="stat-icon icon-teal">
+                <div class="stat-card" title="<?php echo htmlspecialchars($activeEventLabel, ENT_QUOTES, 'UTF-8'); ?>">
+                    <div class="stat-icon icon-green">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
-                            <polyline points="2 17 12 22 22 17"></polyline>
-                            <polyline points="2 12 12 17 22 12"></polyline>
+                            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="9" cy="7" r="4"></circle>
+                            <polyline points="16 11 18 13 22 9"></polyline>
                         </svg>
                     </div>
                     <div class="stat-info">
-                        <span class="stat-value"><?php echo $stats['staging']; ?></span>
-                        <span class="stat-label">Staging Accounts</span>
+                        <span class="stat-value"><?php echo (int)$activeEventPresent; ?></span>
+                        <span class="stat-label">Present</span>
+                        <span class="stat-sub"><?php echo htmlspecialchars($activeEventLabel, ENT_QUOTES, 'UTF-8'); ?></span>
                     </div>
                 </div>
-                <div class="stat-card">
+                <div class="stat-card" title="<?php echo htmlspecialchars($activeEventLabel, ENT_QUOTES, 'UTF-8'); ?>">
                     <div class="stat-icon icon-red">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <polyline points="3 6 5 6 21 6"></polyline>
-                            <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="9" cy="7" r="4"></circle>
+                            <line x1="17" y1="8" x2="23" y2="14"></line>
+                            <line x1="23" y1="8" x2="17" y2="14"></line>
                         </svg>
                     </div>
                     <div class="stat-info">
-                        <span class="stat-value"><?php echo $stats['pending']; ?></span>
-                        <span class="stat-label">Pending Approvals</span>
+                        <span class="stat-value"><?php echo (int)$activeEventAbsent; ?></span>
+                        <span class="stat-label">Absent</span>
+                        <span class="stat-sub"><?php echo htmlspecialchars($activeEventLabel, ENT_QUOTES, 'UTF-8'); ?></span>
                     </div>
                 </div>
             </section>
@@ -485,10 +546,10 @@ function trendLabel($pct) {
                 <div class="dash-card span-8">
                     <div class="dash-card-head">
                         <div>
-                            <h3>Weekly Registrations</h3>
-                            <p>New accounts created per day (last 7 days), scaled to the busiest day.</p>
+                            <h3>Weekly Attendance</h3>
+                            <p>Attendance records per day for the last 7 days, scaled to the busiest day.</p>
                         </div>
-                        <div class="chart-donut" title="<?php echo $donutPct; ?>% of accounts are approved">
+                        <div class="chart-donut" title="<?php echo $donutPct; ?>% of this week's attendance records are On Time">
                             <svg viewBox="0 0 64 64">
                                 <circle cx="32" cy="32" r="26" fill="none" stroke="#e2e8f0" stroke-width="7"></circle>
                                 <circle cx="32" cy="32" r="26" fill="none" stroke="url(#donutGrad)" stroke-width="7"
@@ -505,7 +566,7 @@ function trendLabel($pct) {
                         </div>
                     </div>
                     <div class="line-chart">
-                        <svg viewBox="0 0 <?php echo $LC_W . ' ' . $LC_H; ?>" role="img" aria-label="Weekly activity line graph">
+                        <svg viewBox="0 0 <?php echo $LC_W . ' ' . $LC_H; ?>" role="img" aria-label="Weekly attendance records line graph">
                             <defs>
                                 <linearGradient id="lineGrad" gradientUnits="userSpaceOnUse"
                                                 x1="<?php echo $mL; ?>" y1="0" x2="<?php echo $LC_W - $mR; ?>" y2="0">
@@ -539,7 +600,7 @@ function trendLabel($pct) {
                             <!-- Points -->
                             <?php foreach ($pts as $p): ?>
                                 <g class="lc-point">
-                                    <title><?php echo $p['day']; ?> — <?php echo $p['count']; ?> new account<?php echo $p['count'] === 1 ? '' : 's'; ?></title>
+                                    <title><?php echo $p['day']; ?> — <?php echo $p['count']; ?> attendance record<?php echo $p['count'] === 1 ? '' : 's'; ?></title>
                                     <circle class="lc-dot-bg" cx="<?php echo round($p['x'], 1); ?>" cy="<?php echo round($p['y'], 1); ?>"
                                             r="11"></circle>
                                     <circle cx="<?php echo round($p['x'], 1); ?>" cy="<?php echo round($p['y'], 1); ?>"

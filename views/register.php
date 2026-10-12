@@ -152,7 +152,7 @@ $schoolYears = function_exists('attendanceSchoolYearLevels') ? attendanceSchoolY
             <div class="auth-container" style="grid-template-columns: 1fr; max-width: 1200px;">
                 <div class="signin-card" style="max-width: 100%;">
 
-                    <form action="" method="POST" novalidate id="registerForm"><?php if(($_GET["error"]??"")==="identity"):?><p role="alert" style="color:#a32222">Enter a unique institutional student ID and contact number. Existing account holders must sign in.</p><?php endif;?>
+                    <form action="" method="POST" novalidate id="registerForm"><?php if(($_GET["error"]??"")==="identity"):?><p role="alert" style="color:#a32222">Enter a unique institutional student ID and contact number. Existing account holders must sign in.</p><?php endif;?><?php if(($_GET["error"]??"")==="rfid_not_scanned"):?><p role="alert" style="color:#a32222">Scan this card on the reader first. Enrollment only accepts a UID from Scanned UID.</p><?php endif;?><?php if(($_GET["error"]??"")==="rfid_taken"):?><p role="alert" style="color:#a32222">That RFID UID is already registered to another user.</p><?php endif;?>
 
                     <!-- Wizard Header -->
                     <div class="wizard-header">
@@ -283,7 +283,7 @@ $schoolYears = function_exists('attendanceSchoolYearLevels') ? attendanceSchoolY
                                 <div class="form-group form-grid-1">
                                     <div class="form-box">
                                         <label for="rfid_uid">RFID UID <span class="required">*</span></label>
-                                        <input type="text" id="rfid_uid" name="rfid_uid" maxlength="20" autocomplete="off" placeholder="Scan or enter RFID UID" required>
+                                        <input type="text" id="rfid_uid" name="rfid_uid" maxlength="20" autocomplete="off" placeholder="Scan the card first, then enter its UID" required>
                                         <p class="field-hint">8–20 letters or numbers. No spaces.</p>
                                     </div>
                                     <div class="form-box">
@@ -422,7 +422,7 @@ $schoolYears = function_exists('attendanceSchoolYearLevels') ? attendanceSchoolY
 
     <script type="application/json" id="school-catalog"><?php echo json_encode($schoolCatalog, JSON_UNESCAPED_UNICODE); ?></script>
     <script src="../javascript/shared/email_domains.js?v=1"></script>
-    <script src="../javascript/register.js?v=2.7"></script>
+    <script src="../javascript/register.js?v=2.8"></script>
     <script src="../javascript/routing.js"></script>
 </body>
 </html>

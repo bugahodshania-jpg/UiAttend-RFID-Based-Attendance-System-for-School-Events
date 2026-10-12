@@ -18,7 +18,7 @@ $orgModalOpen = $orgRegError !== '';
 <?php endif; ?>
 
 <section class="dash-grid">
-    <div class="dash-card span-12">
+    <div class="dash-card span-12 org-admins-card">
         <div class="dash-card-head">
             <div>
                 <h3>Registered organization admins</h3>
@@ -29,8 +29,9 @@ $orgModalOpen = $orgRegError !== '';
                 Register an organization admin
             </button>
         </div>
+        <hr class="org-table-rule">
         <div class="table-wrap">
-            <table class="dash-table">
+            <table class="dash-table" id="org-admins-table">
                 <thead>
                     <tr>
                         <th>Name</th>
@@ -41,10 +42,10 @@ $orgModalOpen = $orgRegError !== '';
                 </thead>
                 <tbody>
                     <?php if (!$orgRegRows): ?>
-                        <tr><td colspan="4" class="empty-state">No organization admin has been registered yet.</td></tr>
+                        <tr data-empty="1"><td colspan="4" class="empty-state">No organization admin has been registered yet.</td></tr>
                     <?php else: ?>
                         <?php foreach ($orgRegRows as $row): ?>
-                            <tr>
+                            <tr data-org-row="1">
                                 <td><?php echo htmlspecialchars(trim($row['first_name'] . ' ' . $row['last_name'])); ?></td>
                                 <td><?php echo htmlspecialchars($row['username']); ?></td>
                                 <td><?php echo htmlspecialchars($row['organization_name']); ?></td>
@@ -71,6 +72,7 @@ $orgModalOpen = $orgRegError !== '';
                 </tbody>
             </table>
         </div>
+        <div class="pagination" id="org-admins-pagination"></div>
     </div>
 </section>
 
@@ -145,6 +147,13 @@ $orgModalOpen = $orgRegError !== '';
 </div>
 <style>
 .schedule-field.is-hidden { display: none; }
+.org-admins-card .dash-card-head { margin-bottom: 16px; }
+.org-table-rule {
+  border: 0;
+  border-top: 1px solid var(--border-light);
+  height: 0;
+  margin: 0 0 4px;
+}
 </style>
 <script type="application/json" id="org-program-catalog"><?php echo json_encode($orgRegCatalog, JSON_UNESCAPED_UNICODE); ?></script>
 <script>
@@ -229,5 +238,48 @@ $orgModalOpen = $orgRegError !== '';
         toastClose.addEventListener('click', function () { toast.remove(); });
     }
     syncScope();
+
+    var orgTable = document.getElementById('org-admins-table');
+    var orgPagination = document.getElementById('org-admins-pagination');
+    var orgPage = 1;
+    var orgPerPage = 8;
+    function orgRows() {
+        if (!orgTable) return [];
+        return Array.prototype.slice.call(orgTable.querySelectorAll('tbody tr[data-org-row]'));
+    }
+    function renderOrgPagination(total) {
+        if (!orgPagination) return;
+        var totalPages = Math.max(1, Math.ceil(total / orgPerPage));
+        if (orgPage > totalPages) orgPage = totalPages;
+        var start = (orgPage - 1) * orgPerPage;
+        var end = Math.min(start + orgPerPage, total);
+        orgPagination.innerHTML = ''
+            + '<div class="pg-row">'
+            + '<div class="pg-info">Showing ' + (total > 0 ? (start + 1) : 0) + '–' + end + ' of ' + total + ' organizations</div>'
+            + '<div class="pg-nav">'
+            + '<button type="button" class="pg-btn pg-prev" data-dir="-1"' + (orgPage === 1 ? ' disabled' : '') + '>&#8249;</button>'
+            + '<span class="pg-current">' + orgPage + ' / ' + totalPages + '</span>'
+            + '<button type="button" class="pg-btn pg-next" data-dir="1"' + (orgPage === totalPages ? ' disabled' : '') + '>&#8250;</button>'
+            + '</div></div>';
+        orgPagination.querySelectorAll('.pg-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var dir = parseInt(btn.getAttribute('data-dir'), 10) || 0;
+                orgPage = Math.max(1, Math.min(totalPages, orgPage + dir));
+                applyOrgPage();
+            });
+        });
+    }
+    function applyOrgPage() {
+        var list = orgRows();
+        var totalPages = Math.max(1, Math.ceil(list.length / orgPerPage));
+        if (orgPage > totalPages) orgPage = totalPages;
+        var start = (orgPage - 1) * orgPerPage;
+        var end = start + orgPerPage;
+        list.forEach(function (row, index) {
+            row.style.display = (index >= start && index < end) ? '' : 'none';
+        });
+        renderOrgPagination(list.length);
+    }
+    applyOrgPage();
 })();
 </script>

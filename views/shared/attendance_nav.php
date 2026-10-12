@@ -21,6 +21,18 @@ if (!isset($pendingConcerns)) {
                 RFID UIDs
             </a>
             <?php if (($_SESSION['auth_role'] ?? '') === 'SuperAdmin'): ?>
+            <a href="Scanned_uids.php" class="side-item<?php echo $attendanceNavPage === 'Scanned_uids.php' ? ' active' : ''; ?>">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M4 7V5a2 2 0 0 1 2-2h2"></path>
+                    <path d="M16 3h2a2 2 0 0 1 2 2v2"></path>
+                    <path d="M20 17v2a2 2 0 0 1-2 2h-2"></path>
+                    <path d="M8 21H6a2 2 0 0 1-2-2v-2"></path>
+                    <line x1="7" y1="12" x2="17" y2="12"></line>
+                </svg>
+                Scanned UID
+            </a>
+            <?php endif; ?>
+            <?php if (($_SESSION['auth_role'] ?? '') === 'SuperAdmin'): ?>
             <a href="Organization_registration.php" class="side-item<?php echo $attendanceNavPage === 'Organization_registration.php' ? ' active' : ''; ?>">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
