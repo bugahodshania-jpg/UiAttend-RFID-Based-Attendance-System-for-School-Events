@@ -58,5 +58,5 @@ $attendanceSubtitle = $orgAdminScope
     ? 'Records for students in your scope. Deletion is a request to the Super Admin.'
     : 'Review recorded attendance by participant, event, and session.';
 $attendanceCustomMain = __DIR__ . '/attendance_records_main.php';
-$attendanceExtraCss = ['../../css/shared/attendance_records.css?v=1.7'];
-$attendanceExtraJs = ['../../javascript/shared/attendance_records.js?v=1.4'];
+$attendanceExtraCss = ['../../css/shared/attendance_records.css?v=2.0'];
+$attendanceExtraJs = ['../../javascript/shared/attendance_records.js?v=1.5'];

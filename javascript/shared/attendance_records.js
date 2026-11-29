@@ -46,9 +46,10 @@
       var rfid = row.getAttribute('data-rfid') || '';
       var userOk = !userValue || userId.indexOf(userValue) !== -1 || rfid.indexOf(userValue) !== -1;
       var show = dateOk && timeOk && statusOk && userOk;
-      row.hidden = !show;
+      row.setAttribute('data-match', show ? '1' : '0');
       if (show) visible += 1;
     });
+    applyPage(dataRows);
 
     var empty = emptyRow();
     if (empty) {
@@ -63,18 +64,61 @@
     }
   }
 
+  // ----- Pagination: 10 matching records per page -----
+  var perPage = 10;
+  var page = 1;
+  var pagination = document.getElementById('records-pagination');
+
+  function applyPage(dataRows) {
+    var matching = dataRows.filter(function (row) { return row.getAttribute('data-match') === '1'; });
+    var totalPages = Math.max(1, Math.ceil(matching.length / perPage));
+    if (page > totalPages) page = totalPages;
+    var start = (page - 1) * perPage;
+    dataRows.forEach(function (row) { row.hidden = true; });
+    matching.slice(start, start + perPage).forEach(function (row) { row.hidden = false; });
+    renderPagination(matching.length, totalPages, start);
+  }
+
+  function renderPagination(total, totalPages, start) {
+    if (!pagination) return;
+    if (total === 0) { pagination.innerHTML = ''; return; }
+    var end = Math.min(start + perPage, total);
+    pagination.innerHTML = ''
+      + '<div class="pg-row">'
+      + '<div class="pg-info">Showing ' + (start + 1) + '–' + end + ' of ' + total + ' record' + (total === 1 ? '' : 's') + '</div>'
+      + '<div class="pg-nav">'
+      + '<button type="button" class="pg-btn pg-prev" data-dir="-1" aria-label="Previous page"' + (page === 1 ? ' disabled' : '') + '>&#8249;</button>'
+      + '<span class="pg-current">' + page + ' / ' + totalPages + '</span>'
+      + '<button type="button" class="pg-btn pg-next" data-dir="1" aria-label="Next page"' + (page === totalPages ? ' disabled' : '') + '>&#8250;</button>'
+      + '</div></div>';
+    pagination.querySelectorAll('.pg-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        page = Math.max(1, Math.min(totalPages, page + (parseInt(btn.getAttribute('data-dir'), 10) || 0)));
+        applyPage(rows());
+        if (table && table.scrollIntoView) table.scrollIntoView({ block: 'nearest' });
+      });
+    });
+  }
+
+  // Any filter change starts again from the first page.
+  function filterFromFirstPage() {
+    page = 1;
+    applyFilters();
+  }
+
   function clearFilters() {
     if (dateFilter) dateFilter.value = '';
     if (timeFilter) timeFilter.value = '';
     if (statusFilter) statusFilter.value = 'All';
     if (userSearch) userSearch.value = '';
+    page = 1;
     applyFilters();
   }
 
-  if (dateFilter) dateFilter.addEventListener('change', applyFilters);
-  if (timeFilter) timeFilter.addEventListener('change', applyFilters);
-  if (statusFilter) statusFilter.addEventListener('change', applyFilters);
-  if (userSearch) userSearch.addEventListener('input', applyFilters);
+  if (dateFilter) dateFilter.addEventListener('change', filterFromFirstPage);
+  if (timeFilter) timeFilter.addEventListener('change', filterFromFirstPage);
+  if (statusFilter) statusFilter.addEventListener('change', filterFromFirstPage);
+  if (userSearch) userSearch.addEventListener('input', filterFromFirstPage);
   if (clearBtn) clearBtn.addEventListener('click', clearFilters);
 
   applyFilters();
