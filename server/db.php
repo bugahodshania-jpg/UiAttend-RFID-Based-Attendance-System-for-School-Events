@@ -24,7 +24,7 @@ if (function_exists('mysqli_report')) {
     @mysqli_report(MYSQLI_REPORT_OFF);
 }
 
-$connect = @mysqli_connect($host, $user, $pass, $db, (int)(getenv('UIATTEND_DB_PORT') ?: 3308));
+$connect = @mysqli_connect($host, $user, $pass, $db, (int)(getenv('UIATTEND_DB_PORT') ?: 3306));
 error_reporting($prevReport);
 
 if (!function_exists('isOpenMysqli')) {
@@ -1828,6 +1828,15 @@ if ($connect) {
     ensureSuperAdminSessionLock($connect);
     ensureAttendanceEventsTable($connect);
     ensureUserSchoolInfoTable($connect);
+    // Organization admin assignment can switch an account between User and Admin;
+    // apply that to an already signed-in session on its next request.
+    if (session_status() === PHP_SESSION_ACTIVE && in_array($_SESSION['auth_role'] ?? '', ['User', 'Admin'], true) && !empty($_SESSION['auth_user_id'])) {
+        $roleRes = @mysqli_query($connect, 'SELECT role FROM users WHERE id = ' . (int)$_SESSION['auth_user_id'] . ' LIMIT 1');
+        $roleRow = $roleRes ? mysqli_fetch_assoc($roleRes) : null;
+        if ($roleRow && in_array($roleRow['role'], ['User', 'Admin'], true) && $roleRow['role'] !== $_SESSION['auth_role']) {
+            $_SESSION['auth_role'] = $roleRow['role'];
+        }
+    }
     if (session_status() === PHP_SESSION_ACTIVE && ($_SESSION['auth_role'] ?? '') === 'Admin') {
         $orgScopeRow = attendanceAdminScopeForSession($connect);
         $_SESSION['attendance_org_admin'] = $orgScopeRow ? 1 : 0;

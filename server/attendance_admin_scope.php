@@ -1,20 +1,347 @@
 <?php
 
+// Organizations exist on their own (attendance_organizations) and own the student scope.
+// Admins are linked separately (attendance_organization_admins): an organization can have
+// many admins, and each admin belongs to exactly one organization (user_id is the key).
+// Events and attendance records still refer to an organization by its name.
 function ensureAttendanceAdminScopes($connect) {
-    if (!$connect) {
+    static $done = false;
+    if (!$connect || $done) {
         return;
     }
+    $done = true;
     @mysqli_query(
         $connect,
-        "CREATE TABLE IF NOT EXISTS attendance_admin_scopes (
-            user_id INT NOT NULL PRIMARY KEY,
-            organization_name VARCHAR(255) NOT NULL,
-            scope_type ENUM('all','college','program') NOT NULL,
+        "CREATE TABLE IF NOT EXISTS attendance_organizations (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            name VARCHAR(255) NOT NULL,
+            scope_type ENUM('all','college','program') NOT NULL DEFAULT 'all',
             scope_value VARCHAR(80) NOT NULL DEFAULT '',
             created_by INT NOT NULL DEFAULT 0,
-            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+            created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE KEY uq_attendance_org_name (name)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
     );
+    @mysqli_query(
+        $connect,
+        "CREATE TABLE IF NOT EXISTS attendance_organization_admins (
+            user_id INT NOT NULL PRIMARY KEY,
+            organization_id INT NOT NULL,
+            previous_role VARCHAR(30) NOT NULL DEFAULT 'User',
+            assigned_by INT NOT NULL DEFAULT 0,
+            assigned_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_attendance_org_admin_org (organization_id),
+            CONSTRAINT fk_attendance_org_admin_org FOREIGN KEY (organization_id) REFERENCES attendance_organizations (id) ON DELETE CASCADE,
+            CONSTRAINT fk_attendance_org_admin_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+    );
+    attendanceMigrateLegacyAdminScopes($connect);
+}
+
+// One-time move from the old one-row-per-admin table. The old table is renamed
+// (kept as a backup), so this never runs again and removed admins never come back.
+function attendanceMigrateLegacyAdminScopes($connect) {
+    $old = @mysqli_query($connect, "SHOW TABLES LIKE 'attendance_admin_scopes'");
+    $exists = $old && mysqli_num_rows($old) > 0;
+    if ($old) mysqli_free_result($old);
+    if (!$exists) {
+        return;
+    }
+    mysqli_begin_transaction($connect);
+    $ok = @mysqli_query(
+        $connect,
+        "INSERT IGNORE INTO attendance_organizations (name, scope_type, scope_value, created_by, created_at)
+         SELECT s.organization_name, s.scope_type, s.scope_value, s.created_by, s.created_at
+         FROM attendance_admin_scopes s
+         WHERE TRIM(s.organization_name) <> ''
+         ORDER BY s.created_at"
+    );
+    // These accounts were created as Admins only to run their organization,
+    // so removing them as admin later turns them into a regular user.
+    $ok = $ok && @mysqli_query(
+        $connect,
+        "INSERT IGNORE INTO attendance_organization_admins (user_id, organization_id, previous_role, assigned_by, assigned_at)
+         SELECT s.user_id, o.id, 'User', s.created_by, s.created_at
+         FROM attendance_admin_scopes s
+         JOIN attendance_organizations o ON o.name = s.organization_name
+         JOIN users u ON u.id = s.user_id"
+    );
+    if ($ok) {
+        mysqli_commit($connect);
+        @mysqli_query($connect, "RENAME TABLE attendance_admin_scopes TO attendance_admin_scopes_backup_20261129");
+    } else {
+        mysqli_rollback($connect);
+        error_log('UiAttend: attendance_admin_scopes migration failed: ' . mysqli_error($connect));
+    }
+}
+
+function attendanceOrganizationsWithAdmins($connect) {
+    if (!$connect) {
+        return [];
+    }
+    ensureAttendanceAdminScopes($connect);
+    $orgs = [];
+    $res = @mysqli_query($connect, "SELECT id, name, scope_type, scope_value, created_at FROM attendance_organizations ORDER BY created_at DESC, id DESC");
+    if ($res) {
+        while ($row = mysqli_fetch_assoc($res)) {
+            $row['admins'] = [];
+            $orgs[(int)$row['id']] = $row;
+        }
+        mysqli_free_result($res);
+    }
+    $res = @mysqli_query(
+        $connect,
+        "SELECT a.organization_id, a.user_id, a.previous_role, u.first_name, u.last_name, u.username
+         FROM attendance_organization_admins a JOIN users u ON u.id = a.user_id
+         ORDER BY u.first_name, u.last_name"
+    );
+    if ($res) {
+        while ($row = mysqli_fetch_assoc($res)) {
+            $oid = (int)$row['organization_id'];
+            if (isset($orgs[$oid])) $orgs[$oid]['admins'][] = $row;
+        }
+        mysqli_free_result($res);
+    }
+    return array_values($orgs);
+}
+
+// Approved, active students and Admins who are not yet an organization admin.
+function attendanceAssignableAdminUsers($connect) {
+    if (!$connect) {
+        return [];
+    }
+    ensureAttendanceAdminScopes($connect);
+    $users = [];
+    $res = @mysqli_query(
+        $connect,
+        "SELECT u.id, u.first_name, u.last_name, u.username, u.role, u.institutional_id,
+                s.college, s.program
+         FROM users u
+         LEFT JOIN attendance_organization_admins a ON a.user_id = u.id
+         LEFT JOIN user_school_info s ON s.user_id = u.id
+         WHERE a.user_id IS NULL
+           AND u.role IN ('User','Admin')
+           AND u.approval_status = 'Approved'
+           AND IFNULL(u.is_active, 1) = 1
+           AND IFNULL(u.is_blocked, 0) = 0
+         ORDER BY u.first_name, u.last_name, u.username"
+    );
+    if ($res) {
+        while ($row = mysqli_fetch_assoc($res)) $users[] = $row;
+        mysqli_free_result($res);
+    }
+    return $users;
+}
+
+// Links a user to an organization. A student (User) is promoted to Admin;
+// their previous role is remembered so removal can restore it.
+function attendanceAssignOrganizationAdmin($connect, $organizationId, $targetUserId, $actorUserId) {
+    $organizationId = (int)$organizationId;
+    $targetUserId = (int)$targetUserId;
+    if (!$connect || $organizationId <= 0 || $targetUserId <= 0) {
+        return ['ok' => false, 'error' => 'Choose a user.'];
+    }
+    ensureAttendanceAdminScopes($connect);
+    $eligible = false;
+    $role = '';
+    foreach (attendanceAssignableAdminUsers($connect) as $u) {
+        if ((int)$u['id'] === $targetUserId) {
+            $eligible = true;
+            $role = (string)$u['role'];
+            break;
+        }
+    }
+    if (!$eligible) {
+        return ['ok' => false, 'error' => 'That user cannot be assigned. They may already be an organization admin, or their account is not active and approved.'];
+    }
+    $stmt = mysqli_prepare($connect, "INSERT INTO attendance_organization_admins (user_id, organization_id, previous_role, assigned_by) VALUES (?, ?, ?, ?)");
+    if (!$stmt) {
+        return ['ok' => false, 'error' => 'Unable to assign this admin.'];
+    }
+    mysqli_begin_transaction($connect);
+    mysqli_stmt_bind_param($stmt, 'iisi', $targetUserId, $organizationId, $role, $actorUserId);
+    $ok = mysqli_stmt_execute($stmt);
+    mysqli_stmt_close($stmt);
+    if ($ok && $role === 'User') {
+        $ok = (bool)@mysqli_query($connect, "UPDATE users SET role = 'Admin' WHERE id = " . $targetUserId);
+    }
+    if (!$ok) {
+        mysqli_rollback($connect);
+        return ['ok' => false, 'error' => 'Unable to assign this admin.'];
+    }
+    mysqli_commit($connect);
+    if ($role === 'User' && function_exists('saveAdminPrivileges') && function_exists('getFullAdminPrivileges')) {
+        saveAdminPrivileges($connect, $targetUserId, getFullAdminPrivileges());
+    }
+    return ['ok' => true, 'promoted' => $role === 'User'];
+}
+
+// Unlinks an admin and restores the role recorded at assignment: User for promoted
+// students and for the Admin accounts that were created only for an organization,
+// Admin for someone who was already an Admin before being assigned.
+function attendanceRemoveOrganizationAdmin($connect, $targetUserId) {
+    $targetUserId = (int)$targetUserId;
+    if (!$connect || $targetUserId <= 0) {
+        return ['ok' => false];
+    }
+    ensureAttendanceAdminScopes($connect);
+    $row = null;
+    if ($stmt = mysqli_prepare($connect, "SELECT a.previous_role, u.role FROM attendance_organization_admins a JOIN users u ON u.id = a.user_id WHERE a.user_id = ? LIMIT 1")) {
+        mysqli_stmt_bind_param($stmt, 'i', $targetUserId);
+        mysqli_stmt_execute($stmt);
+        $res = mysqli_stmt_get_result($stmt);
+        $row = $res ? mysqli_fetch_assoc($res) : null;
+        mysqli_stmt_close($stmt);
+    }
+    if (!$row) {
+        return ['ok' => false];
+    }
+    mysqli_begin_transaction($connect);
+    $ok = (bool)@mysqli_query($connect, "DELETE FROM attendance_organization_admins WHERE user_id = " . $targetUserId);
+    $restore = in_array($row['previous_role'], ['User', 'Admin'], true) ? $row['previous_role'] : 'User';
+    if ($ok && $row['role'] === 'Admin' && $restore !== 'Admin') {
+        $ok = (bool)@mysqli_query($connect, "UPDATE users SET role = '" . $restore . "' WHERE id = " . $targetUserId);
+    }
+    if ($ok && $restore === 'User') {
+        // A student again: drop the admin privileges granted at promotion.
+        $ok = (bool)@mysqli_query($connect, "DELETE FROM admin_privileges WHERE user_id = " . $targetUserId);
+    }
+    if (!$ok) {
+        mysqli_rollback($connect);
+        return ['ok' => false];
+    }
+    mysqli_commit($connect);
+    return ['ok' => true];
+}
+
+// How many events and attendance records point at an organization name.
+function attendanceOrganizationUsage($connect, $name) {
+    $usage = ['events' => 0, 'records' => 0];
+    foreach (['events' => 'attendance_events', 'records' => 'attendance_records'] as $key => $table) {
+        if ($stmt = @mysqli_prepare($connect, "SELECT COUNT(*) FROM {$table} WHERE LOWER(organization_name) = LOWER(?)")) {
+            mysqli_stmt_bind_param($stmt, 's', $name);
+            mysqli_stmt_execute($stmt);
+            $res = mysqli_stmt_get_result($stmt);
+            $usage[$key] = $res ? (int)mysqli_fetch_row($res)[0] : 0;
+            mysqli_stmt_close($stmt);
+        }
+    }
+    return $usage;
+}
+
+function attendanceOrganizationById($connect, $organizationId) {
+    $row = null;
+    if ($stmt = mysqli_prepare($connect, "SELECT id, name, scope_type, scope_value FROM attendance_organizations WHERE id = ? LIMIT 1")) {
+        $organizationId = (int)$organizationId;
+        mysqli_stmt_bind_param($stmt, 'i', $organizationId);
+        mysqli_stmt_execute($stmt);
+        $res = mysqli_stmt_get_result($stmt);
+        $row = $res ? mysqli_fetch_assoc($res) : null;
+        mysqli_stmt_close($stmt);
+    }
+    return $row ?: null;
+}
+
+// Saves a new name and/or scope. Events and attendance records refer to the
+// organization by name, so a rename carries over to them (and to each event's
+// schedule_key, which is built from the name) in the same transaction.
+function attendanceUpdateOrganization($connect, $organizationId, $newName, $scopeType, $scopeValue) {
+    ensureAttendanceAdminScopes($connect);
+    $org = attendanceOrganizationById($connect, $organizationId);
+    if (!$org) {
+        return ['ok' => false, 'error' => 'That organization no longer exists.'];
+    }
+    $oldName = (string)$org['name'];
+    $renamed = $newName !== $oldName;
+    $caseOnly = $renamed && strcasecmp($newName, $oldName) === 0;
+    if ($renamed && !$caseOnly) {
+        if ($stmt = mysqli_prepare($connect, "SELECT id FROM attendance_organizations WHERE LOWER(name) = LOWER(?) AND id <> ? LIMIT 1")) {
+            $oid = (int)$org['id'];
+            mysqli_stmt_bind_param($stmt, 'si', $newName, $oid);
+            mysqli_stmt_execute($stmt);
+            $res = mysqli_stmt_get_result($stmt);
+            $taken = $res && mysqli_fetch_assoc($res);
+            mysqli_stmt_close($stmt);
+            if ($taken) {
+                return ['ok' => false, 'error' => 'Another organization already uses that name.'];
+            }
+        }
+        $used = attendanceOrganizationUsage($connect, $newName);
+        if ($used['events'] > 0 || $used['records'] > 0) {
+            return ['ok' => false, 'error' => 'Existing events or attendance records already use the name "' . $newName . '". Choose a different name so their data does not get mixed.'];
+        }
+    }
+
+    mysqli_begin_transaction($connect);
+    $ok = false;
+    if ($stmt = mysqli_prepare($connect, "UPDATE attendance_organizations SET name = ?, scope_type = ?, scope_value = ? WHERE id = ?")) {
+        $oid = (int)$org['id'];
+        mysqli_stmt_bind_param($stmt, 'sssi', $newName, $scopeType, $scopeValue, $oid);
+        $ok = mysqli_stmt_execute($stmt);
+        mysqli_stmt_close($stmt);
+    }
+    $movedEvents = 0;
+    $movedRecords = 0;
+    if ($ok && $renamed) {
+        $events = [];
+        if ($stmt = mysqli_prepare($connect, "SELECT id, event_name, event_date, session, attendance_type FROM attendance_events WHERE LOWER(organization_name) = LOWER(?)")) {
+            mysqli_stmt_bind_param($stmt, 's', $oldName);
+            mysqli_stmt_execute($stmt);
+            $res = mysqli_stmt_get_result($stmt);
+            while ($res && $row = mysqli_fetch_assoc($res)) $events[] = $row;
+            mysqli_stmt_close($stmt);
+        }
+        $upd = mysqli_prepare($connect, "UPDATE attendance_events SET organization_name = ?, schedule_key = ? WHERE id = ?");
+        foreach ($events as $ev) {
+            if (!$ok || !$upd) { $ok = false; break; }
+            $key = function_exists('attendanceEventScheduleKey')
+                ? attendanceEventScheduleKey($ev['event_name'], $newName, $ev['event_date'], $ev['session'], $ev['attendance_type'])
+                : hash('sha256', implode("\n", [strtolower($ev['event_name']), strtolower($newName), $ev['event_date'], $ev['session'], strtoupper($ev['attendance_type'])]));
+            $eid = (int)$ev['id'];
+            mysqli_stmt_bind_param($upd, 'ssi', $newName, $key, $eid);
+            $ok = mysqli_stmt_execute($upd);
+            $movedEvents++;
+        }
+        if ($upd) mysqli_stmt_close($upd);
+        if ($ok && ($stmt = mysqli_prepare($connect, "UPDATE attendance_records SET organization_name = ? WHERE LOWER(organization_name) = LOWER(?)"))) {
+            mysqli_stmt_bind_param($stmt, 'ss', $newName, $oldName);
+            $ok = mysqli_stmt_execute($stmt);
+            $movedRecords = (int)mysqli_stmt_affected_rows($stmt);
+            mysqli_stmt_close($stmt);
+        }
+    }
+    if (!$ok) {
+        mysqli_rollback($connect);
+        error_log('UiAttend: organization update failed: ' . mysqli_error($connect));
+        return ['ok' => false, 'error' => 'Unable to save these changes. Nothing was changed.'];
+    }
+    mysqli_commit($connect);
+    return ['ok' => true, 'old_name' => $oldName, 'renamed' => $renamed, 'events' => $movedEvents, 'records' => $movedRecords];
+}
+
+// Deletes an organization. Its admins are removed first so each one returns to
+// their previous role. Events and attendance records keep the organization name
+// as history; they are not deleted.
+function attendanceDeleteOrganization($connect, $organizationId) {
+    ensureAttendanceAdminScopes($connect);
+    $org = attendanceOrganizationById($connect, $organizationId);
+    if (!$org) {
+        return ['ok' => false, 'error' => 'That organization no longer exists.'];
+    }
+    $oid = (int)$org['id'];
+    $adminIds = [];
+    $res = @mysqli_query($connect, "SELECT user_id FROM attendance_organization_admins WHERE organization_id = " . $oid);
+    while ($res && $row = mysqli_fetch_row($res)) $adminIds[] = (int)$row[0];
+    foreach ($adminIds as $adminId) {
+        $removed = attendanceRemoveOrganizationAdmin($connect, $adminId);
+        if (empty($removed['ok'])) {
+            return ['ok' => false, 'error' => 'Unable to remove this organization\'s admins. Nothing else was changed.'];
+        }
+    }
+    if (!@mysqli_query($connect, "DELETE FROM attendance_organizations WHERE id = " . $oid)) {
+        return ['ok' => false, 'error' => 'Unable to delete this organization.'];
+    }
+    return ['ok' => true, 'name' => $org['name'], 'admins_removed' => count($adminIds)];
 }
 
 function attendanceRegisteredOrganizations($connect) {
@@ -23,7 +350,7 @@ function attendanceRegisteredOrganizations($connect) {
     }
     ensureAttendanceAdminScopes($connect);
     $names = [];
-    $res = @mysqli_query($connect, "SELECT DISTINCT organization_name FROM attendance_admin_scopes WHERE TRIM(organization_name) <> '' ORDER BY organization_name");
+    $res = @mysqli_query($connect, "SELECT name AS organization_name FROM attendance_organizations WHERE TRIM(name) <> '' ORDER BY name");
     if ($res) {
         while ($row = mysqli_fetch_assoc($res)) {
             $names[] = (string)$row['organization_name'];
@@ -54,7 +381,10 @@ function attendanceAdminScopeForSession($connect) {
         return null;
     }
     ensureAttendanceAdminScopes($connect);
-    $sql = "SELECT user_id, organization_name, scope_type, scope_value FROM attendance_admin_scopes WHERE user_id = ? LIMIT 1";
+    $sql = "SELECT a.user_id, o.id AS organization_id, o.name AS organization_name, o.scope_type, o.scope_value
+            FROM attendance_organization_admins a
+            JOIN attendance_organizations o ON o.id = a.organization_id
+            WHERE a.user_id = ? LIMIT 1";
     if ($stmt = mysqli_prepare($connect, $sql)) {
         mysqli_stmt_bind_param($stmt, 'i', $userId);
         mysqli_stmt_execute($stmt);

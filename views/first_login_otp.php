@@ -47,7 +47,8 @@ $email = isset($_SESSION['setup_otp_email']) ? (string)$_SESSION['setup_otp_emai
 if (($_SERVER['REQUEST_METHOD']??'GET')==='POST'&&($_POST['action']??'')==='resend') {
     $sent = issueFirstLoginOtp($connect, $authUserId);
     $email = (string)($sent['email'] ?? $email);
-    header('Location: ./first_login_otp.php?' . (!empty($sent['ok']) ? 'resent=1' : 'error=resend_failed'));
+    $resendError = ($sent['reason'] ?? '') === 'rate_limited' ? 'rate_limited' : 'resend_failed';
+    header('Location: ./first_login_otp.php?' . (!empty($sent['ok']) ? 'resent=1' : 'error=' . $resendError));
     exit();
 }
 
@@ -89,16 +90,18 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['stage']) &
 }
 
 $sendOk = true;
+$sendFailCode = 'send_failed';
 if (!firstLoginOtpExistsForUser($authUserId)) {
     $sent = issueFirstLoginOtp($connect, $authUserId);
     $sendOk = !empty($sent['ok']);
     $email = (string)($sent['email'] ?? $email);
+    if (($sent['reason'] ?? '') === 'rate_limited') $sendFailCode = 'rate_limited';
 }
 
 $maskedEmail = $email !== '' ? maskAccountEmail($email) : 'your email';
 $errorCode = isset($_GET['error']) ? (string)$_GET['error'] : '';
 if (!$sendOk && $errorCode === '') {
-    $errorCode = 'send_failed';
+    $errorCode = $sendFailCode;
 }
 if ($errorCode === '' && firstLoginOtpExistsForUser($authUserId) && !firstLoginOtpIsValidForUser($authUserId)) {
     $errorCode = 'expired';
@@ -232,6 +235,7 @@ $otpCountdown = sprintf('%02d:%02d', intdiv($otpRemaining, 60), $otpRemaining % 
                                                 'expired' => 'This code has expired. Use Resend to get a new one.',
                                                 'send_failed' => 'We could not send the code to your email right now. Use Resend to try again.',
                                                 'resend_failed' => 'We could not resend the code right now. Please try again in a moment.',
+                                                'rate_limited' => 'A code was requested less than 2 minutes ago. Please wait 2 minutes, then click Resend.',
                                                 'save' => 'Your email could not be verified. Please try again.',
                                             ];
                                             echo htmlspecialchars($errorMap[$errorCode] ?? '');
@@ -265,6 +269,6 @@ $otpCountdown = sprintf('%02d:%02d', intdiv($otpRemaining, 60), $otpRemaining % 
     <?php if (!isSetupLinkFlow()): ?>
     <script src="../javascript/shared/first_login_return_otp.js?v=1"></script>
     <?php endif; ?>
-    <script src="../javascript/first_login_otp.js?v=1.1"></script>
+    <script src="../javascript/first_login_otp.js?v=1.2"></script>
 </body>
 </html>

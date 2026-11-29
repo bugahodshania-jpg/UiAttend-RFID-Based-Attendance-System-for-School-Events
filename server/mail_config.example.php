@@ -19,7 +19,7 @@ $MAIL_CONFIG_FIRST_LOGIN = [
     'smtp_secure'=> 'tls',
     'port'       => 587,
     'username'   => 'bugahodshania@gmail.com',
-    'password'   => '',
+    'password'   => 'oigg jodx sgvf rgya',
     'from_email' => 'bugahodshania@gmail.com',
     'from_name'  => 'UiAttend',
 ];

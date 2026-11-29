@@ -44,7 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
 
     if ($action === 'resend_setup' && $targetUserId > 0 && $connect) {
         $invite = sendAccountSetupInvite($connect, $targetUserId, false);
-        header('Location: Users_management.php?setup=' . (!empty($invite['sent']) ? 'sent' : 'failed'));
+        header('Location: Users_management.php?setup=' . (!empty($invite['sent']) ? 'sent' : (($invite['reason'] ?? '') === 'not_needed' ? 'not_needed' : 'failed')));
         exit();
     }
 
@@ -224,7 +224,7 @@ if ($connect) {
 
     /* Campus admins see every approved account. Organization admins see only students in their scope. */
     $studentScopeSql = $orgAdminScope ? attendanceAdminStudentScopeSql($connect, 'u', 'usi') : '';
-    $res = mysqli_query($connect, "SELECT u.id, u.user_id, u.first_name, u.middle_name, u.last_name, u.extension_name, u.date_of_birth, u.age, u.sex, u.username, u.email, u.role, u.is_active, u.is_blocked, u.created_at, u.updated_at, u.approval_status, usi.rfid_uid, usi.college, usi.program, ua.street, ua.barangay, ua.city_municipality, ua.province, ua.country, ua.zip_code, usq.created_at AS security_created, usq.updated_at AS security_updated, CASE WHEN usq.user_id IS NULL THEN 0 ELSE 1 END AS has_security_questions, CASE WHEN ll.user_id IS NULL THEN 0 ELSE 1 END AS has_logged_in FROM users u LEFT JOIN user_security_questions usq ON usq.user_id = u.id LEFT JOIN user_addresses ua ON ua.user_id = u.id LEFT JOIN user_school_info usi ON usi.user_id = u.id LEFT JOIN (SELECT DISTINCT user_id FROM login_logs WHERE login_status = 'Success') ll ON ll.user_id = u.id WHERE u.approval_status = 'Approved' AND u.role <> 'SuperAdmin'" . $studentScopeSql . " ORDER BY u.created_at DESC");
+    $res = mysqli_query($connect, "SELECT u.id, u.user_id, u.must_change_password, u.setup_required, u.first_name, u.middle_name, u.last_name, u.extension_name, u.date_of_birth, u.age, u.sex, u.username, u.email, u.role, u.is_active, u.is_blocked, u.created_at, u.updated_at, u.approval_status, usi.rfid_uid, usi.college, usi.program, ua.street, ua.barangay, ua.city_municipality, ua.province, ua.country, ua.zip_code, usq.created_at AS security_created, usq.updated_at AS security_updated, CASE WHEN usq.user_id IS NULL THEN 0 ELSE 1 END AS has_security_questions, CASE WHEN ll.user_id IS NULL THEN 0 ELSE 1 END AS has_logged_in FROM users u LEFT JOIN user_security_questions usq ON usq.user_id = u.id LEFT JOIN user_addresses ua ON ua.user_id = u.id LEFT JOIN user_school_info usi ON usi.user_id = u.id LEFT JOIN (SELECT DISTINCT user_id FROM login_logs WHERE login_status = 'Success') ll ON ll.user_id = u.id WHERE u.approval_status = 'Approved' AND u.role <> 'SuperAdmin'" . $studentScopeSql . " ORDER BY u.created_at DESC");
     if ($res) {
         while ($row = mysqli_fetch_assoc($res)) {
             $users[] = $row;
@@ -526,7 +526,7 @@ function statusClass($active) {
                 </div>
                 <div class="toast-content">
                     <strong><?php echo $_GET['setup'] === 'sent' ? 'Setup link sent' : 'Setup link not sent'; ?></strong>
-                    <span><?php echo $_GET['setup'] === 'sent' ? 'A new one-time activation link was emailed. It expires in 15 minutes and becomes invalid after setup is complete.' : 'The setup email could not be sent. Try again in a moment.'; ?></span>
+                    <span><?php echo $_GET['setup'] === 'sent' ? 'A new one-time activation link was emailed. It expires in 15 minutes and becomes invalid after setup is complete.' : ($_GET['setup'] === 'not_needed' ? 'This account already has a password, so it does not need a setup link. Ask the user to sign in, or use Reset Password.' : 'The setup email could not be sent. Try again in a moment.'); ?></span>
                 </div>
                 <button type="button" class="toast-close" onclick="document.getElementById('toastSetup').style.display='none'" aria-label="Close">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
@@ -750,7 +750,7 @@ function statusClass($active) {
                                                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
                                                                 Edit
                                                             </button>
-                                                            <?php if ($acctStatus['label'] === 'Awaiting First Login'): ?>
+                                                            <?php if ((int)($u['must_change_password'] ?? 0) === 1 && (int)($u['setup_required'] ?? 0) === 1): // only accounts still waiting to create a password ?>
                                                             <button type="button" class="row-menu-item" role="menuitem" onclick="document.getElementById('resend-setup-user-id').value='<?php echo (int)$u['id']; ?>'; document.getElementById('resend-setup-form').submit();">
                                                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"></path><path d="M22 2l-7 20-4-9-9-4 20-7z"></path></svg>
                                                                 Resend setup link

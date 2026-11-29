@@ -335,8 +335,12 @@ function userCanReceiveSetupLink($connect, $userId) {
 
 function sendAccountSetupInvite($connect, $userId, $respectCooldown = false) {
     $userId = (int)$userId;
-    if (!$connect || $userId <= 0 || !userCanReceiveSetupLink($connect, $userId)) {
-        return ['ok' => false, 'sent' => false, 'rate_limited' => false];
+    if (!$connect || $userId <= 0) {
+        return ['ok' => false, 'sent' => false, 'rate_limited' => false, 'reason' => 'invalid'];
+    }
+    // Setup links are only for accounts that still have to create their password.
+    if (!userCanReceiveSetupLink($connect, $userId)) {
+        return ['ok' => false, 'sent' => false, 'rate_limited' => false, 'reason' => 'not_needed'];
     }
     if ($respectCooldown && accountSetupTokenIssuedRecently($connect, $userId)) {
         return ['ok' => true, 'sent' => false, 'rate_limited' => true];
@@ -619,7 +623,8 @@ function getAccountSetupNeeds($connect, $userId) {
         || !accountSetupHasAddress($connect, $userId);
     $isOrgAdmin = false;
     if ((string)($row['role'] ?? '') === 'Admin') {
-        if ($scopeStmt = mysqli_prepare($connect, "SELECT 1 FROM attendance_admin_scopes WHERE user_id = ? LIMIT 1")) {
+        if (function_exists('ensureAttendanceAdminScopes')) ensureAttendanceAdminScopes($connect);
+        if ($scopeStmt = mysqli_prepare($connect, "SELECT 1 FROM attendance_organization_admins WHERE user_id = ? LIMIT 1")) {
             mysqli_stmt_bind_param($scopeStmt, 'i', $userId);
             if (mysqli_stmt_execute($scopeStmt)) {
                 $scopeRes = mysqli_stmt_get_result($scopeStmt);
@@ -896,7 +901,12 @@ function issueFirstLoginOtp($connect, $userId) {
     if(function_exists('orgReady')&&orgReady($connect)){
       require_once __DIR__.'/organization_accounts.php';
       try{orgIssueOtp($connect,$userId,'activation');$_SESSION['setup_otp']='database';$_SESSION['setup_otp_expires']=time()+600;$_SESSION['setup_otp_user_id']=$userId;return ['ok'=>true,'email'=>$email];}
-      catch(Throwable $e){return ['ok'=>false,'email'=>$email];}
+      catch(Throwable $e){
+        // orgRateLimit allows one code per 2 minutes; report that separately from a mail failure.
+        $limited = $e instanceof DomainException && stripos($e->getMessage(), 'Too many attempts') === 0;
+        if (!$limited) error_log('UiAttend first-login OTP not issued: ' . $e->getMessage());
+        return ['ok'=>false,'email'=>$email,'reason'=>$limited ? 'rate_limited' : 'send_failed'];
+      }
     }
 
     require_once __DIR__ . '/send_otp_mail.php';

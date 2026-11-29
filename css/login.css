@@ -1123,6 +1123,10 @@ img { max-width: 100%; display: block; }
   cursor: pointer;
 }
 
+.btn-photo i {
+  margin-right: 5px;
+}
+
 .btn-photo-primary {
   background: linear-gradient(135deg, var(--primary-blue) 0%, var(--primary-green) 100%);
   border-color: transparent;

@@ -1343,6 +1343,8 @@ document.addEventListener('DOMContentLoaded', function () {
     var btnStartCamera = document.getElementById('btnStartCamera');
     var btnCapturePhoto = document.getElementById('btnCapturePhoto');
     var btnRetakePhoto = document.getElementById('btnRetakePhoto');
+    var btnUploadPhoto = document.getElementById('btnUploadPhoto');
+    var photoFileEl = document.getElementById('school-photo-file');
     var cameraStream = null;
     var schoolCatalog = {};
     var catalogNode = document.getElementById('school-catalog');
@@ -1433,12 +1435,28 @@ document.addEventListener('DOMContentLoaded', function () {
             previewEl.style.display = mode === 'captured' ? 'block' : 'none';
         }
         if (canvasEl) canvasEl.hidden = true;
-        if (btnStartCamera) btnStartCamera.hidden = mode !== 'idle';
+        // Open Camera and Upload Photo are always available; Capture and
+        // Close Camera only appear while the camera is live.
+        if (btnStartCamera) btnStartCamera.hidden = mode === 'camera';
         if (btnCapturePhoto) btnCapturePhoto.hidden = mode !== 'camera';
-        if (btnRetakePhoto) btnRetakePhoto.hidden = mode !== 'captured';
+        if (btnRetakePhoto) btnRetakePhoto.hidden = mode !== 'camera';
+        if (btnStartCamera) btnStartCamera.lastChild.textContent = hasSchoolPhoto() ? ' Retake with Camera' : ' Open Camera';
+        if (btnUploadPhoto) btnUploadPhoto.lastChild.textContent = hasSchoolPhoto() ? ' Upload Another' : ' Upload Photo';
     }
 
+    function hasSchoolPhoto() {
+        return !!(photoDataEl && photoDataEl.value);
+    }
+
+    // Shows the saved photo if there is one, otherwise the empty placeholder.
+    function showSavedPhotoOrIdle() {
+        setPhotoMode(hasSchoolPhoto() ? 'captured' : 'idle');
+    }
+
+    var cameraRequestId = 0;
+
     function stopSchoolCamera() {
+        cameraRequestId++; // ignore any camera request still waiting for permission
         if (cameraStream) {
             cameraStream.getTracks().forEach(function (track) { track.stop(); });
             cameraStream = null;
@@ -1446,26 +1464,49 @@ document.addEventListener('DOMContentLoaded', function () {
         if (videoEl) videoEl.srcObject = null;
     }
 
+    // Starts the camera. The current photo (camera or uploaded) is kept until
+    // a new one is captured, so closing the camera brings it back.
     function startSchoolCamera() {
         if (!videoEl) return;
-        if (photoDataEl && photoDataEl.value) {
-            setPhotoMode('captured');
-            return;
-        }
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-            if (photoHint) photoHint.textContent = 'Camera is not supported in this browser. Use Chrome or Edge on localhost.';
+            if (photoHint) photoHint.textContent = 'Camera is not supported in this browser. Click Upload Photo instead.';
             return;
         }
         stopSchoolCamera();
+        var requestId = cameraRequestId;
+        if (photoHint) photoHint.textContent = 'Starting camera... allow camera access when prompted.';
         navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 480 } }, audio: false }).then(function (stream) {
+            if (requestId !== cameraRequestId) {
+                // The user uploaded a photo, closed the camera, or left this step meanwhile.
+                stream.getTracks().forEach(function (track) { track.stop(); });
+                return;
+            }
             cameraStream = stream;
             videoEl.srcObject = stream;
             setPhotoMode('camera');
             if (photoHint) photoHint.textContent = 'Center your face, then click Capture.';
-        }).catch(function () {
-            if (photoHint) photoHint.textContent = 'Camera permission was denied. Allow camera access to capture your photo.';
-            setPhotoMode('idle');
+        }).catch(function (err) {
+            if (requestId !== cameraRequestId) return;
+            var name = err && err.name ? err.name : '';
+            var msg = 'Could not open the camera. Click Upload Photo instead.';
+            if (name === 'NotAllowedError' || name === 'SecurityError') {
+                msg = 'Camera access is blocked. Allow it in the browser (camera icon in the address bar), or click Upload Photo.';
+            } else if (name === 'NotFoundError' || name === 'OverconstrainedError') {
+                msg = 'No camera was found. Click Upload Photo instead.';
+            } else if (name === 'NotReadableError') {
+                msg = 'The camera is being used by another app. Close it and try again, or click Upload Photo.';
+            }
+            if (photoHint) photoHint.textContent = msg;
+            showSavedPhotoOrIdle();
         });
+    }
+
+    function closeSchoolCamera() {
+        stopSchoolCamera();
+        showSavedPhotoOrIdle();
+        if (photoHint) photoHint.textContent = hasSchoolPhoto()
+            ? 'Camera closed. Your previous photo is kept.'
+            : 'Open the camera or upload a JPG, PNG, or WEBP photo.';
     }
 
     function captureSchoolPhoto() {
@@ -1474,37 +1515,71 @@ document.addEventListener('DOMContentLoaded', function () {
             if (photoHint) photoHint.textContent = 'Wait for the camera to start, then capture again.';
             return;
         }
+        setSchoolPhotoFromSource(videoEl, videoEl.videoWidth, videoEl.videoHeight, 'Captured photo');
+        stopSchoolCamera();
+        if (photoHint) photoHint.textContent = 'Photo captured. You can retake it or upload another photo.';
+    }
+
+    // Center-crops the source to the same 360x360 JPEG for camera and uploads.
+    function setSchoolPhotoFromSource(source, sw, sh, altText) {
         var size = 360;
         canvasEl.width = size;
         canvasEl.height = size;
         var ctx = canvasEl.getContext('2d');
-        var vw = videoEl.videoWidth;
-        var vh = videoEl.videoHeight;
-        var crop = Math.min(vw, vh);
-        var sx = (vw - crop) / 2;
-        var sy = (vh - crop) / 2;
-        ctx.drawImage(videoEl, sx, sy, crop, crop, 0, 0, size, size);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, size, size);
+        var crop = Math.min(sw, sh);
+        var sx = (sw - crop) / 2;
+        var sy = (sh - crop) / 2;
+        ctx.drawImage(source, sx, sy, crop, crop, 0, 0, size, size);
         var dataUrl = canvasEl.toDataURL('image/jpeg', 0.85);
         photoDataEl.value = dataUrl;
-        previewEl.alt = 'Captured photo';
-        previewEl.onload = function () {
-            setPhotoMode('captured');
-        };
+        previewEl.alt = altText;
         previewEl.src = dataUrl;
-        stopSchoolCamera();
         setPhotoMode('captured');
         clearErrorMessage('photo_data');
-        if (photoHint) photoHint.textContent = 'Photo captured. Click Retake if you need another shot.';
     }
 
-    function retakeSchoolPhoto() {
-        if (photoDataEl) photoDataEl.value = '';
-        if (previewEl) {
-            previewEl.removeAttribute('src');
-            previewEl.style.display = 'none';
+    function uploadSchoolPhoto() {
+        if (photoFileEl) {
+            photoFileEl.value = '';
+            photoFileEl.click();
         }
-        startSchoolCamera();
     }
+
+    function handleSchoolPhotoFile() {
+        var file = photoFileEl && photoFileEl.files ? photoFileEl.files[0] : null;
+        if (!file || !canvasEl || !photoDataEl || !previewEl) return;
+        if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) {
+            if (photoHint) photoHint.textContent = 'Choose a JPG, PNG, or WEBP image.';
+            showErrorMessage('photo_data', 'Choose a JPG, PNG, or WEBP image.');
+            return;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+            if (photoHint) photoHint.textContent = 'The image is larger than 10 MB. Choose a smaller photo.';
+            showErrorMessage('photo_data', 'The image is larger than 10 MB.');
+            return;
+        }
+        var url = URL.createObjectURL(file);
+        var img = new Image();
+        img.onload = function () {
+            URL.revokeObjectURL(url);
+            if (!img.naturalWidth || !img.naturalHeight) {
+                if (photoHint) photoHint.textContent = 'That image could not be read. Try another photo.';
+                return;
+            }
+            stopSchoolCamera();
+            setSchoolPhotoFromSource(img, img.naturalWidth, img.naturalHeight, 'Uploaded photo');
+            if (photoHint) photoHint.textContent = 'Photo uploaded. It is cropped to a square around the center.';
+        };
+        img.onerror = function () {
+            URL.revokeObjectURL(url);
+            if (photoHint) photoHint.textContent = 'That image could not be read. Try another photo.';
+            showErrorMessage('photo_data', 'That image could not be read.');
+        };
+        img.src = url;
+    }
+
 
     function validateSchoolStep() {
         if (!validateRfid()) {
@@ -1530,8 +1605,8 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         clearErrorMessage('year_level');
         if (!photoDataEl || !photoDataEl.value) {
-            if (photoHint) photoHint.textContent = 'Capture a photo before continuing.';
-            showErrorMessage('photo_data', 'Capture a photo before continuing.');
+            if (photoHint) photoHint.textContent = 'Capture or upload a photo before continuing.';
+            showErrorMessage('photo_data', 'Capture or upload a photo before continuing.');
             return false;
         }
         clearErrorMessage('photo_data');
@@ -1569,8 +1644,144 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    function validateStep1() {
+    // ----- Institutional student ID and contact number: format + live duplicate check -----
+    var identityFields = {
+        institutional_id: {
+            taken: 'This institutional student ID is already registered. If it is yours, sign in instead.',
+            format: function (v) {
+                if (/\s/.test(v)) return 'Student ID must not contain spaces.';
+                if (!/^[A-Za-z0-9-]+$/.test(v)) return 'Use only letters, numbers, and hyphens (e.g. 2023-0122).';
+                if (v.length < 4) return 'Student ID is too short.';
+                return '';
+            }
+        },
+        contact_number: {
+            taken: 'This contact number is already registered to another account.',
+            format: function (v) {
+                if (!/^[0-9+\-\s()]+$/.test(v)) return 'Use only numbers (e.g. 09171234567).';
+                var digits = v.replace(/\D/g, '');
+                if (digits.length < 10 || digits.length > 13) return 'Enter a valid contact number (e.g. 09171234567).';
+                return '';
+            }
+        }
+    };
+    // Per field: value last confirmed by the server, whether it was taken, and any request in flight.
+    var identityState = {};
+
+    function identityValue(fid) {
+        var el = document.getElementById(fid);
+        return el ? (el.value || '').trim() : '';
+    }
+
+    // Returns '' when the value is acceptable so far, otherwise the error text shown.
+    function validateIdentityFormat(fid, showRequired) {
+        var v = identityValue(fid);
+        if (v === '') {
+            if (showRequired) showErrorMessage(fid, 'This field is required');
+            else clearErrorMessage(fid);
+            return showRequired ? 'required' : 'empty';
+        }
+        var msg = identityFields[fid].format(v);
+        if (msg) {
+            showErrorMessage(fid, msg);
+            return msg;
+        }
+        var st = identityState[fid];
+        if (st && st.value === v && st.exists) {
+            showErrorMessage(fid, identityFields[fid].taken);
+            return 'taken';
+        }
+        clearErrorMessage(fid);
+        return '';
+    }
+
+    function checkIdentityExists(fid, done) {
+        var v = identityValue(fid);
+        var st = identityState[fid] || (identityState[fid] = {});
+        if (st.xhr) st.xhr.abort();
+        var xhr = new XMLHttpRequest();
+        st.xhr = xhr;
+        st.pending = v;
+        xhr.open('POST', '../server/check_identity.php', true);
+        xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState !== 4 || st.xhr !== xhr) return;
+            st.xhr = null;
+            st.pending = null;
+            var exists = false;
+            if (xhr.status === 200) {
+                try { exists = JSON.parse(xhr.responseText).exists === true; } catch (e) { exists = false; }
+            }
+            st.value = v;
+            st.exists = exists;
+            if (identityValue(fid) === v) validateIdentityFormat(fid, false);
+            if (done) done();
+        };
+        xhr.send('field=' + encodeURIComponent(fid) + '&value=' + encodeURIComponent(v));
+    }
+
+    Object.keys(identityFields).forEach(function (fid) {
+        var el = document.getElementById(fid);
+        if (!el) return;
+        var timer;
+        el.addEventListener('input', function () {
+            clearTimeout(timer);
+            if (validateIdentityFormat(fid, false) !== '') return;
+            timer = setTimeout(function () { checkIdentityExists(fid); }, 500);
+        });
+        el.addEventListener('blur', function () {
+            clearTimeout(timer);
+            var st = identityState[fid];
+            var v = identityValue(fid);
+            if (validateIdentityFormat(fid, false) !== '') return;
+            if (st && (st.value === v || st.pending === v)) return;
+            checkIdentityExists(fid);
+        });
+    });
+
+    // Step 1 gate: format errors block; a value the server hasn't confirmed yet
+    // is checked first, then onReady (e.g. moving to the next step) runs.
+    function validateIdentityStep(onReady) {
+        var fids = Object.keys(identityFields).filter(function (fid) { return document.getElementById(fid); });
+        for (var i = 0; i < fids.length; i++) {
+            if (validateIdentityFormat(fids[i], true) !== '') {
+                document.getElementById(fids[i]).focus();
+                return false;
+            }
+        }
+        var unchecked = fids.filter(function (fid) {
+            var st = identityState[fid];
+            return !st || st.value !== identityValue(fid);
+        });
+        if (unchecked.length === 0) return true;
+        if (!onReady) return false;
+        if (btnNext) btnNext.disabled = true;
+        var remaining = unchecked.length;
+        unchecked.forEach(function (fid) {
+            checkIdentityExists(fid, function () {
+                if (--remaining > 0) return;
+                if (btnNext) btnNext.disabled = false;
+                var ok = fids.every(function (f) { return validateIdentityFormat(f, true) === ''; });
+                if (ok) onReady();
+                else {
+                    var bad = fids.filter(function (f) { return document.getElementById(f + '-error'); })[0];
+                    if (bad) document.getElementById(bad).focus();
+                }
+            });
+        });
+        return false;
+    }
+
+    function validateStep1(onIdentityReady) {
         trimNameFields();
+        // These two sit at the top of the form, so report their format errors first.
+        var identityIds = Object.keys(identityFields);
+        for (var k = 0; k < identityIds.length; k++) {
+            if (document.getElementById(identityIds[k]) && validateIdentityFormat(identityIds[k], true) !== '') {
+                document.getElementById(identityIds[k]).focus();
+                return false;
+            }
+        }
         for (var i = 0; i < step1Fields.length; i++) {
             var fid = step1Fields[i];
             var f = document.getElementById(fid);
@@ -1624,7 +1835,7 @@ document.addEventListener('DOMContentLoaded', function () {
             return false;
         }
 
-        return true;
+        return validateIdentityStep(onIdentityReady);
     }
 
     function validateStep2() {
@@ -1709,15 +1920,20 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     if (btnStartCamera) btnStartCamera.addEventListener('click', startSchoolCamera);
     if (btnCapturePhoto) btnCapturePhoto.addEventListener('click', captureSchoolPhoto);
-    if (btnRetakePhoto) btnRetakePhoto.addEventListener('click', retakeSchoolPhoto);
+    if (btnRetakePhoto) btnRetakePhoto.addEventListener('click', closeSchoolCamera);
+    if (btnUploadPhoto) btnUploadPhoto.addEventListener('click', uploadSchoolPhoto);
+    if (photoFileEl) photoFileEl.addEventListener('change', handleSchoolPhotoFile);
     window.addEventListener('pagehide', stopSchoolCamera);
 
     if (btnNext) {
         btnNext.addEventListener('click', function () {
-            if (currentStep === 1 && validateStep1()) {
+            var goToStep2 = function () {
                 currentStep = 2;
                 updateStepUI();
                 window.scrollTo({ top: 0, behavior: 'smooth' });
+            };
+            if (currentStep === 1) {
+                if (validateStep1(goToStep2)) goToStep2();
             } else if (currentStep === 2 && validateSchoolStep()) {
                 currentStep = 3;
                 updateStepUI();

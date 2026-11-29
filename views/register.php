@@ -1,5 +1,6 @@
 <?php
 include '../server/db.php';
+require_once __DIR__ . '/../server/registration_identity.php';
 if (session_status() === PHP_SESSION_NONE) { session_start(); }
 if (isset($_SESSION['auth_user_id'])) {
     $sessionRole = $_SESSION['auth_role'] ?? 'User';
@@ -26,7 +27,11 @@ if(isset($_POST['submit'])){
     }
     
     $institutionalId=trim($_POST['institutional_id']??'');$contact=trim($_POST['contact_number']??'');
-    if(orgReady($connect)&&($institutionalId===''||strlen($institutionalId)>50||$contact===''||strlen($contact)>30||orgOne($connect,'SELECT id FROM users WHERE institutional_id=?',[$institutionalId]))){header('Location: register.php?error=identity');exit;}
+    if(orgReady($connect)){
+        if($institutionalId===''||strlen($institutionalId)>50||$contact===''||strlen($contact)>30){header('Location: register.php?error=identity');exit;}
+        if(registrationIdentityExists($connect,'institutional_id',$institutionalId)){header('Location: register.php?error=institutional_id_taken');exit;}
+        if(registrationIdentityExists($connect,'contact_number',$contact)){header('Location: register.php?error=contact_taken');exit;}
+    }
     $first_name = $_POST['fname'];
     $middle_name = $_POST['mname'];
     $last_name = $_POST['lname'];
@@ -118,7 +123,7 @@ $schoolYears = function_exists('attendanceSchoolYearLevels') ? attendanceSchoolY
     <title>Sign Up | UiAttend</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../css/login.css?v=2.8">
+    <link rel="stylesheet" href="../css/login.css?v=2.9">
     <link rel="stylesheet" href="../css/SuperAdmin/Add_user.css">
 </head>
 <body>
@@ -152,7 +157,7 @@ $schoolYears = function_exists('attendanceSchoolYearLevels') ? attendanceSchoolY
             <div class="auth-container" style="grid-template-columns: 1fr; max-width: 1200px;">
                 <div class="signin-card" style="max-width: 100%;">
 
-                    <form action="" method="POST" novalidate id="registerForm"><?php if(($_GET["error"]??"")==="identity"):?><p role="alert" style="color:#a32222">Enter a unique institutional student ID and contact number. Existing account holders must sign in.</p><?php endif;?><?php if(($_GET["error"]??"")==="rfid_not_scanned"):?><p role="alert" style="color:#a32222">Scan this card on the reader first. Enrollment only accepts a UID from Scanned UID.</p><?php endif;?><?php if(($_GET["error"]??"")==="rfid_taken"):?><p role="alert" style="color:#a32222">That RFID UID is already registered to another user.</p><?php endif;?>
+                    <form action="" method="POST" novalidate id="registerForm"><?php if(($_GET["error"]??"")==="identity"):?><p role="alert" style="color:#a32222">Enter a unique institutional student ID and contact number. Existing account holders must sign in.</p><?php endif;?><?php if(($_GET["error"]??"")==="institutional_id_taken"):?><p role="alert" style="color:#a32222">That institutional student ID is already registered. If it is yours, sign in instead.</p><?php endif;?><?php if(($_GET["error"]??"")==="contact_taken"):?><p role="alert" style="color:#a32222">That contact number is already registered to another account.</p><?php endif;?><?php if(($_GET["error"]??"")==="rfid_not_scanned"):?><p role="alert" style="color:#a32222">Scan this card on the reader first. Enrollment only accepts a UID from Scanned UID.</p><?php endif;?><?php if(($_GET["error"]??"")==="rfid_taken"):?><p role="alert" style="color:#a32222">That RFID UID is already registered to another user.</p><?php endif;?>
 
                     <!-- Wizard Header -->
                     <div class="wizard-header">
@@ -323,15 +328,17 @@ $schoolYears = function_exists('attendanceSchoolYearLevels') ? attendanceSchoolY
                                     <canvas id="school-photo-canvas" hidden></canvas>
                                     <div class="photo-placeholder" id="school-photo-placeholder">
                                         <i class="fa-solid fa-user"></i>
-                                        <span>Open the camera and capture a clear front-facing photo.</span>
+                                        <span>Open the camera or upload a clear front-facing photo.</span>
                                     </div>
                                 </div>
                                 <div class="photo-actions">
-                                    <button type="button" class="btn-photo" id="btnStartCamera">Open Camera</button>
+                                    <button type="button" class="btn-photo" id="btnStartCamera"><i class="fa-solid fa-camera"></i> Open Camera</button>
                                     <button type="button" class="btn-photo btn-photo-primary" id="btnCapturePhoto" hidden>Capture</button>
-                                    <button type="button" class="btn-photo" id="btnRetakePhoto" hidden>Retake</button>
+                                    <button type="button" class="btn-photo" id="btnRetakePhoto" hidden><i class="fa-solid fa-xmark"></i> Close Camera</button>
+                                    <button type="button" class="btn-photo" id="btnUploadPhoto"><i class="fa-solid fa-upload"></i> Upload Photo</button>
+                                    <input type="file" id="school-photo-file" accept="image/jpeg,image/png,image/webp" hidden>
                                 </div>
-                                <p class="field-hint" id="school-photo-hint">Allow camera access when prompted.</p>
+                                <p class="field-hint" id="school-photo-hint">Open the camera or upload a JPG, PNG, or WEBP photo.</p>
                                 <input type="hidden" name="photo_data" id="photo_data" value="">
                             </div>
                         </div>
@@ -356,7 +363,7 @@ $schoolYears = function_exists('attendanceSchoolYearLevels') ? attendanceSchoolY
                                         <div class="form-box">
                                             <label for="user">Username <span class="required">*</span></label>
                                             <input type="text" id="user" name="uname" placeholder="Enter your username" required>
-                                            <p class="field-hint">Username must be 4–20 characters long and can contain letters, numbers, and underscores.</p>
+                                            <p class="field-hint">Use firstname_lastname format: lowercase letters only, with one underscore between them (e.g. juan_delacruz). Each part needs at least 2 letters.</p>
                                         </div>
                                 </div>
                                 <div class="password-row">
@@ -422,7 +429,7 @@ $schoolYears = function_exists('attendanceSchoolYearLevels') ? attendanceSchoolY
 
     <script type="application/json" id="school-catalog"><?php echo json_encode($schoolCatalog, JSON_UNESCAPED_UNICODE); ?></script>
     <script src="../javascript/shared/email_domains.js?v=1"></script>
-    <script src="../javascript/register.js?v=2.8"></script>
+    <script src="../javascript/register.js?v=3.1"></script>
     <script src="../javascript/routing.js"></script>
 </body>
 </html>

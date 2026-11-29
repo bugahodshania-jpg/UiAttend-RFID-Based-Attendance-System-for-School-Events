@@ -5,35 +5,59 @@ require_once __DIR__ . '/../../server/csu_programs.php';
 
 $orgRegError = '';
 $orgRegNotice = '';
+$orgRegNoticeTitle = '';
 $orgRegOld = [];
+$orgEditError = '';
+$orgEditOld = [];
+$orgAdminsOpenId = 0;   // reopen the Admins modal for this organization after an add/remove
+$orgAdminsError = '';
 $orgRegCatalog = csuCollegeCatalog();
 $orgRegRows = [];
+$orgAssignableUsers = [];
+
+function orgRegUserLabel($connect, $id) {
+    $label = '';
+    if ($stmt = mysqli_prepare($connect, "SELECT first_name, last_name, username FROM users WHERE id = ? LIMIT 1")) {
+        mysqli_stmt_bind_param($stmt, 'i', $id);
+        mysqli_stmt_execute($stmt);
+        $res = mysqli_stmt_get_result($stmt);
+        if ($res && $row = mysqli_fetch_assoc($res)) {
+            $label = trim($row['first_name'] . ' ' . $row['last_name']) . ' (@' . $row['username'] . ')';
+        }
+        mysqli_stmt_close($stmt);
+    }
+    return $label;
+}
+
+function orgRegOrganizationName($connect, $organizationId) {
+    $name = '';
+    if ($stmt = mysqli_prepare($connect, "SELECT name FROM attendance_organizations WHERE id = ? LIMIT 1")) {
+        mysqli_stmt_bind_param($stmt, 'i', $organizationId);
+        mysqli_stmt_execute($stmt);
+        $res = mysqli_stmt_get_result($stmt);
+        if ($res && $row = mysqli_fetch_assoc($res)) $name = (string)$row['name'];
+        mysqli_stmt_close($stmt);
+    }
+    return $name;
+}
 
 if ($connect) {
     ensureAttendanceAdminScopes($connect);
+    $isPost = ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST';
 
-    if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && isset($_POST['register_org_admin'])) {
+    // Register an organization, optionally with its first admin.
+    if ($isPost && isset($_POST['register_org'])) {
         $orgRegOld = [
-            'first_name' => trim((string)($_POST['first_name'] ?? '')),
-            'last_name' => trim((string)($_POST['last_name'] ?? '')),
-            'username' => strtolower(trim((string)($_POST['username'] ?? ''))),
-            'email' => strtolower(trim((string)($_POST['email'] ?? ''))),
-            'organization_name' => trim((string)($_POST['organization_name'] ?? '')),
+            'organization_name' => preg_replace('/\s+/', ' ', trim((string)($_POST['organization_name'] ?? ''))),
             'scope_type' => (string)($_POST['scope_type'] ?? 'all'),
             'college' => (string)($_POST['college'] ?? ''),
             'program_college' => (string)($_POST['program_college'] ?? ''),
             'program' => (string)($_POST['program'] ?? ''),
+            'admin_user_id' => (int)($_POST['admin_user_id'] ?? 0),
         ];
         $scopeType = $orgRegOld['scope_type'];
-        $scopeValue = '';
-        if (!preg_match('/^[A-Za-z][A-Za-z .\'-]{1,79}$/', $orgRegOld['first_name']) || !preg_match('/^[A-Za-z][A-Za-z .\'-]{1,79}$/', $orgRegOld['last_name'])) {
-            $orgRegError = 'Enter a first and last name.';
-        } elseif (!preg_match('/^[a-z]+_[a-z]+$/', $orgRegOld['username'])) {
-            $orgRegError = 'Username must look like firstname_lastname.';
-        } elseif (!filter_var($orgRegOld['email'], FILTER_VALIDATE_EMAIL)) {
-            $orgRegError = 'Enter a valid email address.';
-        } elseif ($orgRegOld['organization_name'] === '' || strlen($orgRegOld['organization_name']) > 255) {
-            $orgRegError = 'Enter the organization this admin belongs to.';
+        if ($orgRegOld['organization_name'] === '' || strlen($orgRegOld['organization_name']) > 150) {
+            $orgRegError = 'Enter the organization name (up to 150 characters).';
         } elseif (!in_array($scopeType, ['all', 'college', 'program'], true)) {
             $orgRegError = 'Choose a student scope.';
         } elseif ($scopeType === 'college' && !isset($orgRegCatalog[$orgRegOld['college']])) {
@@ -43,78 +67,189 @@ if ($connect) {
         }
 
         if ($orgRegError === '') {
-            $scopeValue = $scopeType === 'college' ? $orgRegOld['college'] : ($scopeType === 'program' ? $orgRegOld['program'] : '');
-            $taken = false;
-            foreach (['username' => $orgRegOld['username'], 'email' => $orgRegOld['email']] as $column => $value) {
-                $check = mysqli_prepare($connect, "SELECT id FROM users WHERE $column = ? LIMIT 1");
-                if ($check) {
-                    mysqli_stmt_bind_param($check, 's', $value);
-                    mysqli_stmt_execute($check);
-                    $res = mysqli_stmt_get_result($check);
-                    $taken = $taken || ($res && mysqli_fetch_assoc($res));
-                    mysqli_stmt_close($check);
-                }
+            $exists = false;
+            if ($stmt = mysqli_prepare($connect, "SELECT id FROM attendance_organizations WHERE LOWER(name) = LOWER(?) LIMIT 1")) {
+                mysqli_stmt_bind_param($stmt, 's', $orgRegOld['organization_name']);
+                mysqli_stmt_execute($stmt);
+                $res = mysqli_stmt_get_result($stmt);
+                $exists = (bool)($res && mysqli_fetch_assoc($res));
+                mysqli_stmt_close($stmt);
             }
-            if ($taken) {
-                $orgRegError = 'That username or email is already registered.';
+            if ($exists) {
+                $orgRegError = 'An organization with that name is already registered.';
+            }
+        }
+
+        if ($orgRegError === '') {
+            $scopeValue = $scopeType === 'college' ? $orgRegOld['college'] : ($scopeType === 'program' ? $orgRegOld['program'] : '');
+            $newOrgId = 0;
+            if ($stmt = mysqli_prepare($connect, "INSERT INTO attendance_organizations (name, scope_type, scope_value, created_by) VALUES (?, ?, ?, ?)")) {
+                mysqli_stmt_bind_param($stmt, 'sssi', $orgRegOld['organization_name'], $scopeType, $scopeValue, $userId);
+                if (mysqli_stmt_execute($stmt)) $newOrgId = (int)mysqli_insert_id($connect);
+                mysqli_stmt_close($stmt);
+            }
+            if ($newOrgId <= 0) {
+                $orgRegError = 'Unable to save this organization. Please try again.';
             } else {
-                ensureAccountSetupColumns($connect);
-                $sql = "INSERT INTO `users` (`user_id`, `first_name`, `middle_name`, `last_name`, `extension_name`, `date_of_birth`, `age`, `sex`, `username`, `email`, `password_hash`, `role`, `approval_status`, `is_active`, `is_blocked`, `is_superadmin_active`, `must_change_password`, `setup_required`, `email_verified`) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, 'Approved', 1, ?, ?, 1, 1, 0)";
-                $inserted = insertUserRowWithUniqueId($connect, $sql, 'ssssssissssii', [
-                    $orgRegOld['first_name'],
-                    '',
-                    $orgRegOld['last_name'],
-                    '',
-                    '2000-01-01',
-                    18,
-                    $orgRegOld['username'],
-                    $orgRegOld['email'],
-                    placeholderPasswordHash(),
-                    'Admin',
-                    0,
-                    0,
-                ]);
-                if (empty($inserted['ok'])) {
-                    $orgRegError = 'Unable to save this admin. Please try again.';
-                } else {
-                    $newId = (int)$inserted['insert_id'];
-                    saveAdminPrivileges($connect, $newId, getFullAdminPrivileges());
-                    $scopeSql = "INSERT INTO attendance_admin_scopes (user_id, organization_name, scope_type, scope_value, created_by) VALUES (?, ?, ?, ?, ?)";
-                    if ($scopeStmt = mysqli_prepare($connect, $scopeSql)) {
-                        mysqli_stmt_bind_param($scopeStmt, 'isssi', $newId, $orgRegOld['organization_name'], $scopeType, $scopeValue, $userId);
-                        mysqli_stmt_execute($scopeStmt);
-                        mysqli_stmt_close($scopeStmt);
-                    }
-                    if (function_exists('logActivity')) {
-                        logActivity($connect, $userId, $authUsername, 'SuperAdmin', 'Account', 'Registered organization admin @' . $orgRegOld['username'] . ' for ' . $orgRegOld['organization_name'], 'Success');
-                    }
-                    $invite = sendAccountSetupInvite($connect, $newId, false);
-                    $orgRegNotice = !empty($invite['sent'])
-                        ? 'Organization admin registered. A setup email was sent so they can sign in.'
-                        : 'Organization admin registered. The setup email was not sent, so resend it from Users Management.';
-                    $orgRegOld = [];
+                if (function_exists('logActivity')) {
+                    logActivity($connect, $userId, $authUsername, 'SuperAdmin', 'Organization', 'Registered organization ' . $orgRegOld['organization_name'], 'Success');
                 }
+                $orgRegNoticeTitle = 'Organization registered';
+                $orgRegNotice = $orgRegOld['organization_name'] . ' was registered.';
+                if ($orgRegOld['admin_user_id'] > 0) {
+                    $adminLabel = orgRegUserLabel($connect, $orgRegOld['admin_user_id']);
+                    $assigned = attendanceAssignOrganizationAdmin($connect, $newOrgId, $orgRegOld['admin_user_id'], $userId);
+                    if (!empty($assigned['ok'])) {
+                        $orgRegNotice .= ' ' . $adminLabel . ' is its admin' . (!empty($assigned['promoted']) ? ' and now has Admin access.' : '.');
+                        if (function_exists('logActivity')) {
+                            logActivity($connect, $userId, $authUsername, 'SuperAdmin', 'Organization', 'Assigned ' . $adminLabel . ' as admin of ' . $orgRegOld['organization_name'], 'Success');
+                        }
+                    } else {
+                        $orgRegNotice .= ' The admin was not assigned: ' . ($assigned['error'] ?? 'unknown error') . ' Use Add admin to try again.';
+                    }
+                }
+                $orgRegOld = [];
             }
         }
     }
 
-    $list = mysqli_query($connect, "SELECT u.first_name, u.last_name, u.username, a.organization_name, a.scope_type, a.scope_value FROM attendance_admin_scopes a JOIN users u ON u.id = a.user_id ORDER BY a.created_at DESC");
-    if ($list) {
-        while ($row = mysqli_fetch_assoc($list)) {
-            $orgRegRows[] = $row;
+    // Add an admin to an organization (from the Admins modal).
+    if ($isPost && isset($_POST['add_org_admin'])) {
+        $orgAdminsOpenId = (int)($_POST['organization_id'] ?? 0);
+        $targetId = (int)($_POST['admin_user_id'] ?? 0);
+        $orgName = orgRegOrganizationName($connect, $orgAdminsOpenId);
+        if ($orgName === '') {
+            $orgAdminsError = 'That organization no longer exists.';
+            $orgAdminsOpenId = 0;
+        } elseif ($targetId <= 0) {
+            $orgAdminsError = 'Choose a user to add as admin.';
+        } else {
+            $adminLabel = orgRegUserLabel($connect, $targetId);
+            $assigned = attendanceAssignOrganizationAdmin($connect, $orgAdminsOpenId, $targetId, $userId);
+            if (empty($assigned['ok'])) {
+                $orgAdminsError = $assigned['error'] ?? 'Unable to add this admin.';
+            } else {
+                if (function_exists('logActivity')) {
+                    logActivity($connect, $userId, $authUsername, 'SuperAdmin', 'Organization', 'Assigned ' . $adminLabel . ' as admin of ' . $orgName, 'Success');
+                }
+                $orgRegNoticeTitle = 'Admin added';
+                $orgRegNotice = $adminLabel . ' is now an admin of ' . $orgName . (!empty($assigned['promoted']) ? ' and has Admin access.' : '.');
+            }
         }
     }
+
+    // Remove an admin from their organization.
+    if ($isPost && isset($_POST['remove_org_admin'])) {
+        $orgAdminsOpenId = (int)($_POST['organization_id'] ?? 0);
+        $targetId = (int)($_POST['admin_user_id'] ?? 0);
+        $adminLabel = orgRegUserLabel($connect, $targetId);
+        $removed = attendanceRemoveOrganizationAdmin($connect, $targetId);
+        if (!empty($removed['ok'])) {
+            if (function_exists('logActivity')) {
+                logActivity($connect, $userId, $authUsername, 'SuperAdmin', 'Organization', 'Removed ' . $adminLabel . ' as organization admin', 'Success');
+            }
+            $orgRegNoticeTitle = 'Admin removed';
+            $orgRegNotice = $adminLabel . ' is no longer an organization admin.';
+        } else {
+            $orgAdminsError = 'That admin could not be removed. Reload the page and try again.';
+        }
+    }
+
+    // Edit an organization's name and student scope.
+    if ($isPost && isset($_POST['edit_org'])) {
+        $orgEditOld = [
+            'organization_id' => (int)($_POST['organization_id'] ?? 0),
+            'organization_name' => preg_replace('/\s+/', ' ', trim((string)($_POST['organization_name'] ?? ''))),
+            'scope_type' => (string)($_POST['scope_type'] ?? 'all'),
+            'college' => (string)($_POST['college'] ?? ''),
+            'program_college' => (string)($_POST['program_college'] ?? ''),
+            'program' => (string)($_POST['program'] ?? ''),
+        ];
+        $scopeType = $orgEditOld['scope_type'];
+        if ($orgEditOld['organization_name'] === '' || strlen($orgEditOld['organization_name']) > 150) {
+            $orgEditError = 'Enter the organization name (up to 150 characters).';
+        } elseif (!in_array($scopeType, ['all', 'college', 'program'], true)) {
+            $orgEditError = 'Choose a student scope.';
+        } elseif ($scopeType === 'college' && !isset($orgRegCatalog[$orgEditOld['college']])) {
+            $orgEditError = 'Choose a college.';
+        } elseif ($scopeType === 'program' && (!isset($orgRegCatalog[$orgEditOld['program_college']]) || !csuProgramBelongsToCollege($orgEditOld['program'], $orgEditOld['program_college']))) {
+            $orgEditError = 'Choose the college, then a program from that college.';
+        } else {
+            $scopeValue = $scopeType === 'college' ? $orgEditOld['college'] : ($scopeType === 'program' ? $orgEditOld['program'] : '');
+            $updated = attendanceUpdateOrganization($connect, $orgEditOld['organization_id'], $orgEditOld['organization_name'], $scopeType, $scopeValue);
+            if (empty($updated['ok'])) {
+                $orgEditError = $updated['error'] ?? 'Unable to save these changes.';
+            } else {
+                $newName = $orgEditOld['organization_name'];
+                $orgRegNoticeTitle = 'Organization updated';
+                $orgRegNotice = $newName . ' was updated.';
+                if (!empty($updated['renamed'])) {
+                    $orgRegNotice = $updated['old_name'] . ' was renamed to ' . $newName . '. '
+                        . $updated['events'] . ' event schedule(s) and ' . $updated['records'] . ' attendance record(s) now use the new name.';
+                }
+                if (function_exists('logActivity')) {
+                    logActivity($connect, $userId, $authUsername, 'SuperAdmin', 'Organization', 'Updated organization ' . $updated['old_name'] . (!empty($updated['renamed']) ? ' (renamed to ' . $newName . ')' : ''), 'Success');
+                }
+                $orgEditOld = [];
+            }
+        }
+    }
+
+    // Delete an organization after the Super Admin re-enters their password.
+    if ($isPost && isset($_POST['delete_org'])) {
+        $orgEditOld = ['organization_id' => (int)($_POST['organization_id'] ?? 0), 'delete' => true];
+        $password = (string)($_POST['confirm_password'] ?? '');
+        $hash = '';
+        if ($stmt = mysqli_prepare($connect, "SELECT password_hash FROM users WHERE id = ? LIMIT 1")) {
+            mysqli_stmt_bind_param($stmt, 'i', $userId);
+            mysqli_stmt_execute($stmt);
+            $res = mysqli_stmt_get_result($stmt);
+            if ($res && $row = mysqli_fetch_assoc($res)) $hash = (string)$row['password_hash'];
+            mysqli_stmt_close($stmt);
+        }
+        if ($password === '') {
+            $orgEditError = 'Enter your password to delete this organization.';
+        } elseif ($hash === '' || !password_verify($password, $hash)) {
+            $orgEditError = 'Incorrect password. The organization was not deleted.';
+            if (function_exists('logActivity')) {
+                logActivity($connect, $userId, $authUsername, 'SuperAdmin', 'Organization', 'Failed password check while deleting organization #' . $orgEditOld['organization_id'], 'Failed');
+            }
+        } else {
+            $deleted = attendanceDeleteOrganization($connect, $orgEditOld['organization_id']);
+            if (empty($deleted['ok'])) {
+                $orgEditError = $deleted['error'] ?? 'Unable to delete this organization.';
+            } else {
+                $orgRegNoticeTitle = 'Organization deleted';
+                $orgRegNotice = $deleted['name'] . ' was deleted.'
+                    . ($deleted['admins_removed'] > 0 ? ' Its ' . $deleted['admins_removed'] . ' admin(s) no longer have organization access.' : '')
+                    . ' Past events and attendance records keep its name.';
+                if (function_exists('logActivity')) {
+                    logActivity($connect, $userId, $authUsername, 'SuperAdmin', 'Organization', 'Deleted organization ' . $deleted['name'], 'Success');
+                }
+                $orgEditOld = [];
+            }
+        }
+    }
+
+    $orgRegRows = attendanceOrganizationsWithAdmins($connect);
+    foreach ($orgRegRows as &$orgRow) {
+        $orgRow['usage'] = attendanceOrganizationUsage($connect, $orgRow['name']);
+    }
+    unset($orgRow);
+    $orgAssignableUsers = attendanceAssignableAdminUsers($connect);
 }
 
 $attendancePageTitle = 'Organization Registration | UiAttend';
 $attendanceTopbar = 'Organization Registration';
 $attendanceBadge = 'REGISTRATION';
-$attendanceHeadingHtml = 'Registered <span class="gradient-text">Organization</span>';
-$attendanceSubtitle = 'Choose the organization and the students this admin will handle.';
+$attendanceHeadingHtml = 'Registered <span class="gradient-text">Organizations</span>';
+$attendanceSubtitle = 'Register organizations and assign their admins.';
 $attendanceCustomMain = __DIR__ . '/../shared/organization_registration_main.php';
 $attendanceExtraCss = [
     '../../css/shared/event_configuration.css?v=1.6',
     '../../css/shared/attendance_records.css?v=1.8',
+    '../../css/shared/row-menu.css?v=1.0',
 ];
+$attendanceExtraJs = ['../../javascript/shared_row_menu.js?v=1.0'];
 
 include __DIR__ . '/_attendance_layout.php';
