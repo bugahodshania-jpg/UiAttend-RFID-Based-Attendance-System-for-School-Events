@@ -1,6 +1,18 @@
 <?php
 $orgModalOpen = $orgRegError !== '';
+$orgAdminOrgNames = orgRegAdminOrganizationNames($orgRegRows);
 $orgEditModalOpen = $orgEditError !== '';
+
+// user_id => [organization name, ...] for everyone who administers an organization.
+function orgRegAdminOrganizationNames($rows) {
+    $map = [];
+    foreach ($rows as $row) {
+        foreach ($row['admins'] as $admin) {
+            $map[(int)$admin['user_id']][] = $row['name'];
+        }
+    }
+    return $map;
+}
 
 function orgRegScopeLabel($row, $catalog) {
     if ($row['scope_type'] === 'all') {
@@ -150,12 +162,16 @@ function orgRegScopeFields($prefix, $catalog, $old) {
                                     'program_college' => $row['scope_type'] === 'program' ? orgRegProgramCollege($orgRegCatalog, $row['scope_value']) : '',
                                     'program' => $row['scope_type'] === 'program' ? $row['scope_value'] : '',
                                     'admins' => count($row['admins']),
-                                    'admin_list' => array_map(function ($a) {
+                                    'admin_list' => array_map(function ($a) use ($orgAdminOrgNames, $row) {
+                                        $name = trim($a['first_name'] . ' ' . $a['last_name']);
                                         return [
                                             'user_id' => (int)$a['user_id'],
-                                            'name' => trim($a['first_name'] . ' ' . $a['last_name']),
+                                            'name' => $name !== '' ? $name : $a['username'],
                                             'username' => $a['username'],
                                             'was_student' => $a['previous_role'] === 'User',
+                                            'other_orgs' => array_values(array_filter($orgAdminOrgNames[(int)$a['user_id']] ?? [], function ($n) use ($row) {
+                                                return $n !== $row['name'];
+                                            })),
                                         ];
                                     }, $row['admins']),
                                     'events' => (int)($row['usage']['events'] ?? 0),
@@ -284,13 +300,13 @@ function orgRegScopeFields($prefix, $catalog, $old) {
                 <input type="hidden" name="organization_id" class="org-admins-org-id" value="">
                 <label for="org-admins-pick">Add admin</label>
                 <?php if (!$orgAssignableUsers): ?>
-                    <p class="org-field-hint">No users are available. Every active, approved student and Admin is already an organization admin.</p>
+                    <p class="org-field-hint">No users are available. Only active, approved students and Admins can be added.</p>
                 <?php else: ?>
                     <div class="org-admins-add-row">
                         <?php echo orgRegUserPicker('org-admins-pick', $orgAssignableUsers, 0, true); ?>
                         <button type="submit" class="confirm-btn confirm-ok" name="add_org_admin" value="1">Add</button>
                     </div>
-                    <p class="org-field-hint">Each person can be the admin of one organization. A student added here gets Admin access.</p>
+                    <p class="org-field-hint">A person can be an admin of several organizations and switches between them from their sidebar. A student added here gets Admin access.</p>
                 <?php endif; ?>
             </form>
         </div>
@@ -380,6 +396,7 @@ function orgRegScopeFields($prefix, $catalog, $old) {
 .org-user-options li .org-user-sid { font-weight: 600; color: #334155; }
 .org-user-options li .org-user-school { margin-top: 1px; color: #475569; }
 .org-user-options li .org-user-school em { color: #94a3b8; }
+.org-user-options li .org-user-orgs { margin-top: 1px; color: #1d4ed8; }
 .org-user-options li mark { background: #fef08a; color: inherit; padding: 0; }
 .org-user-options li .kind { flex: 0 0 auto; padding: 2px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 600; background: #f1f5f9; color: #475569; }
 .org-user-options li .kind.is-student { background: #ecfdf5; color: #047857; }
@@ -420,6 +437,8 @@ function orgRegScopeFields($prefix, $catalog, $old) {
             'student_id' => trim((string)($u['institutional_id'] ?? '')),
             'college' => trim((string)($u['college'] ?? '')),
             'program' => trim((string)($u['program'] ?? '')),
+            'org_ids' => $u['org_ids'],
+            'org_names' => $orgAdminOrgNames[(int)$u['id']] ?? [],
         ];
     }, $orgAssignableUsers), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG);
 ?></script>
@@ -583,7 +602,9 @@ function orgRegScopeFields($prefix, $catalog, $old) {
             var strong = document.createElement('strong');
             strong.textContent = admin.name;
             var meta = document.createElement('span');
-            meta.textContent = '@' + admin.username + (admin.was_student ? ' · returns to student when removed' : ' · stays an Admin account when removed');
+            meta.textContent = '@' + admin.username + (admin.other_orgs.length
+                ? ' · also admin of ' + admin.other_orgs.join(', ')
+                : (admin.was_student ? ' · returns to student when removed' : ' · stays an Admin account when removed'));
             who.appendChild(strong); who.appendChild(meta);
             var btn = document.createElement('button');
             btn.type = 'button';
@@ -591,7 +612,9 @@ function orgRegScopeFields($prefix, $catalog, $old) {
             btn.textContent = 'Remove';
             btn.addEventListener('click', function () {
                 var msg = 'Remove ' + admin.name + ' as admin of ' + data.name + '?\n\nThey lose admin access to this organization.'
-                    + (admin.was_student ? ' Their account becomes a student account again.' : '');
+                    + (admin.other_orgs.length
+                        ? ' They stay an admin of ' + admin.other_orgs.join(', ') + '.'
+                        : (admin.was_student ? ' Their account becomes a student account again.' : ''));
                 if (!window.confirm(msg)) return;
                 document.getElementById('org-admin-remove-id').value = admin.user_id;
                 document.getElementById('org-admin-remove-form').submit();
@@ -602,7 +625,7 @@ function orgRegScopeFields($prefix, $catalog, $old) {
         list.hidden = data.admin_list.length === 0;
         document.getElementById('org-admins-empty').hidden = data.admin_list.length !== 0;
         var picker = adminsModal.querySelector('.org-user-picker');
-        if (picker && picker.reset) picker.reset();
+        if (picker && picker.reset) picker.reset(data.id);
         setOpen(adminsModal, true);
     }
     window.orgOpenAdmins = function (tr) {
@@ -610,7 +633,10 @@ function orgRegScopeFields($prefix, $catalog, $old) {
         if (data) openAdmins(data, false);
     };
     var reopenAdmins = <?php echo (int)$orgAdminsOpenId; ?>;
-    if (reopenAdmins && orgsById[reopenAdmins]) openAdmins(orgsById[reopenAdmins], true);
+    // Deferred so the user pickers below are wired first (openAdmins resets its picker).
+    if (reopenAdmins && orgsById[reopenAdmins]) {
+        window.setTimeout(function () { openAdmins(orgsById[reopenAdmins], true); }, 0);
+    }
     editName.addEventListener('input', updateRenameHint);
     document.getElementById('org-delete-toggle').addEventListener('click', function () { showDelete(deleteForm.hidden); });
     document.getElementById('org-delete-cancel').addEventListener('click', function () { showDelete(false); });
@@ -660,7 +686,11 @@ function orgRegScopeFields($prefix, $catalog, $old) {
         var optional = picker.getAttribute('data-required') !== '1';
         var placeholder = picker.getAttribute('data-placeholder');
         var CLEAR = { id: '', clear: true };
+        var excludeOrg = 0;   // organization whose current admins are left out of the list
         var shown = [];
+        function candidates() {
+            return assignableUsers.filter(function (u) { return u.org_ids.indexOf(excludeOrg) === -1; });
+        }
         var active = -1;
         // The modal card is transformed, which would make position:fixed relative to
         // the card; living under <body> keeps the panel anchored to the window.
@@ -672,14 +702,15 @@ function orgRegScopeFields($prefix, $catalog, $old) {
 
         function render() {
             var words = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-            var found = assignableUsers.filter(function (u) {
+            var pool = candidates();
+            var found = pool.filter(function (u) {
                 var hay = [u.name, u.username, u.student_id, u.college, u.program].join(' ').toLowerCase();
                 return words.every(function (w) { return hay.indexOf(w.replace(/^@/, '')) !== -1; });
             });
             shown = (optional && !words.length ? [CLEAR] : []).concat(found);
             list.innerHTML = '';
             if (!found.length && !(optional && !words.length)) {
-                list.innerHTML = '<li class="org-user-none">' + (assignableUsers.length ? 'No users match "' + esc(search.value.trim()) + '"' : 'No users are available') + '</li>';
+                list.innerHTML = '<li class="org-user-none">' + (pool.length ? 'No users match "' + esc(search.value.trim()) + '"' : 'No users are available') + '</li>';
             }
             shown.forEach(function (u, i) {
                 var li = document.createElement('li');
@@ -698,6 +729,7 @@ function orgRegScopeFields($prefix, $catalog, $old) {
                     li.innerHTML = '<div class="who"><strong>' + highlight(u.name, words) + '</strong>'
                         + '<span>' + idLine + '</span>'
                         + (schoolLine ? '<span class="org-user-school">' + schoolLine + '</span>' : '')
+                        + (u.org_names.length ? '<span class="org-user-orgs">Admin of ' + esc(u.org_names.join(', ')) + '</span>' : '')
                         + '</div>'
                         + '<span class="kind' + (u.kind === 'Student' ? ' is-student' : '') + '">' + u.kind + '</span>';
                     if (String(u.id) === hidden.value) li.classList.add('is-selected');
@@ -710,8 +742,8 @@ function orgRegScopeFields($prefix, $catalog, $old) {
             active = sel >= 0 && !words.length ? sel : (shown.length ? 0 : -1);
             paint(true);
             count.textContent = words.length
-                ? found.length + ' of ' + assignableUsers.length + ' users'
-                : assignableUsers.length + ' user' + (assignableUsers.length === 1 ? '' : 's') + ' available';
+                ? found.length + ' of ' + pool.length + ' users'
+                : pool.length + ' user' + (pool.length === 1 ? '' : 's') + ' available';
         }
         function paint(scroll) {
             Array.prototype.forEach.call(list.children, function (li, i) { li.classList.toggle('is-active', i === active); });
@@ -799,7 +831,8 @@ function orgRegScopeFields($prefix, $catalog, $old) {
             new MutationObserver(function () { if (!modal.classList.contains('open')) close(false); })
                 .observe(modal, { attributes: true, attributeFilter: ['class'] });
         }
-        picker.reset = function () {
+        picker.reset = function (organizationId) {
+            excludeOrg = parseInt(organizationId, 10) || 0;
             hidden.value = '';
             triggerLabel.textContent = placeholder;
             picker.classList.remove('has-choice');

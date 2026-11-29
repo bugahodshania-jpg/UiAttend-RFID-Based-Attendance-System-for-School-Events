@@ -15,6 +15,15 @@ if (!isset($_SESSION['auth_user_id']) || ($role !== 'SuperAdmin' && $role !== 'A
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/live_attendance.php';
 
+// An organization Admin may only look up or record students inside their active
+// organization's scope (an Admin with no organization has no students at all).
+function liveAttendanceRequireStudentInScope($connect, $student) {
+    if (function_exists('attendanceAdminUserInScope') && !attendanceAdminUserInScope($connect, (int)($student['id'] ?? 0))) {
+        echo json_encode(['ok' => false, 'error' => 'out_of_scope']);
+        exit();
+    }
+}
+
 if (!$connect) {
     echo json_encode(['ok' => false, 'error' => 'save']);
     exit();
@@ -42,6 +51,7 @@ if ($action === 'lookup') {
     if ($invalid !== '') {
         liveAttendanceJsonError($invalid);
     }
+    liveAttendanceRequireStudentInScope($connect, $student);
     echo json_encode(['ok' => true, 'student' => liveAttendanceStudentPayload($student)]);
     exit();
 }
@@ -77,6 +87,7 @@ $invalid = liveAttendanceValidateStudent($student);
 if ($invalid !== '') {
     liveAttendanceJsonError($invalid);
 }
+liveAttendanceRequireStudentInScope($connect, $student);
 
 $now = date('Y-m-d H:i:s');
 $status = attendanceEventPunchStatus($event, $now);

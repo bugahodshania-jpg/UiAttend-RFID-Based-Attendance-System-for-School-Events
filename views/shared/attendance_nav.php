@@ -10,7 +10,66 @@ if (!isset($pendingConcerns)) {
         $pendingConcerns = countPendingAttendanceConcerns($connect);
     }
 }
+
+// Organization Admins: show which organization the pages are limited to, and let an
+// admin of several organizations switch. The server re-checks every switch.
+$navOrgScope = null;
+if (($_SESSION['auth_role'] ?? '') === 'Admin') {
+    // Prefer a fresh lookup; fall back to the scope db.php resolved at the start of this
+    // request when the page has already closed its database connection.
+    $navDbOpen = function_exists('isOpenMysqli') ? isOpenMysqli($connect ?? null) : (($connect ?? null) instanceof mysqli);
+    $navOrgScope = ($navDbOpen && function_exists('attendanceAdminScopeForSession'))
+        ? attendanceAdminScopeForSession($connect)
+        : ($GLOBALS['uiattendAdminScopeAtLoad'] ?? null);
+}
+if ($navOrgScope) {
+    if (empty($_SESSION['attendance_switch_token'])) {
+        $_SESSION['attendance_switch_token'] = bin2hex(random_bytes(16));
+    }
+}
 ?>
+<?php if ($navOrgScope): ?>
+            <div class="org-switcher<?php echo !empty($navOrgScope['denied']) ? ' is-denied' : ''; ?>" id="org-switcher">
+                <span class="org-switcher-label">Organization</span>
+                <?php if (!empty($navOrgScope['denied'])): ?>
+                    <p class="org-switcher-denied">You are not assigned to an organization yet. Ask the Super Admin to add you as an organization admin.</p>
+                <?php elseif (count($navOrgScope['organizations']) === 1): ?>
+                    <div class="org-switcher-current" title="<?php echo htmlspecialchars($navOrgScope['organization_name']); ?>"><?php echo htmlspecialchars($navOrgScope['organization_name']); ?></div>
+                <?php else: ?>
+                    <form method="post" action="../../server/switch_organization.php" class="org-switcher-form">
+                        <input type="hidden" name="switch_token" value="<?php echo htmlspecialchars($_SESSION['attendance_switch_token']); ?>">
+                        <input type="hidden" name="return_to" value="<?php echo htmlspecialchars($attendanceNavPage); ?>">
+                        <select name="organization_id" aria-label="Active organization" onchange="this.form.submit()">
+                            <?php foreach ($navOrgScope['organizations'] as $navOrg): ?>
+                                <option value="<?php echo (int)$navOrg['organization_id']; ?>"<?php echo (int)$navOrg['organization_id'] === (int)$navOrgScope['organization_id'] ? ' selected' : ''; ?>><?php echo htmlspecialchars($navOrg['organization_name']); ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                        <noscript><button type="submit">Switch</button></noscript>
+                    </form>
+                    <span class="org-switcher-hint">Pages show this organization only.</span>
+                <?php endif; ?>
+            </div>
+            <style>
+            .org-switcher { margin: 0 0 10px; padding: 10px 12px; border-radius: 6px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); }
+            .org-switcher-label { display: block; margin-bottom: 6px; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: rgba(255,255,255,0.6); }
+            .org-switcher-current { font-size: 0.82rem; font-weight: 600; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+            .org-switcher-form select {
+              width: 100%; padding: 6px 8px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.25);
+              background: #fff; color: #0f172a; font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer;
+            }
+            .org-switcher-hint { display: block; margin-top: 5px; font-size: 0.66rem; color: rgba(255,255,255,0.6); }
+            .org-switcher.is-denied { background: rgba(254,202,202,0.14); border-color: rgba(254,202,202,0.45); }
+            .org-switcher-denied { margin: 0; font-size: 0.72rem; line-height: 1.4; color: #fee2e2; }
+            </style>
+            <script>
+            (function () {
+                // Every Admin page has its own sidebar markup; put the switcher at the top of it.
+                var box = document.getElementById('org-switcher');
+                var nav = box && box.closest('.sidebar-nav');
+                if (nav && nav.firstElementChild !== box) nav.insertBefore(box, nav.firstElementChild);
+            })();
+            </script>
+<?php endif; ?>
             <span class="sidebar-label sidebar-label-group">Cards</span>
             <a href="Rfid_uids.php" class="side-item<?php echo $attendanceNavPage === 'Rfid_uids.php' ? ' active' : ''; ?>">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

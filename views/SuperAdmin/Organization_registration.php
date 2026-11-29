@@ -133,7 +133,8 @@ if ($connect) {
                     logActivity($connect, $userId, $authUsername, 'SuperAdmin', 'Organization', 'Assigned ' . $adminLabel . ' as admin of ' . $orgName, 'Success');
                 }
                 $orgRegNoticeTitle = 'Admin added';
-                $orgRegNotice = $adminLabel . ' is now an admin of ' . $orgName . (!empty($assigned['promoted']) ? ' and has Admin access.' : '.');
+                $orgRegNotice = $adminLabel . ' is now an admin of ' . $orgName . (!empty($assigned['promoted']) ? ' and has Admin access.' : '.')
+                    . (!empty($assigned['other_organizations']) ? ' They can switch between their organizations from the sidebar.' : '');
             }
         }
     }
@@ -143,13 +144,19 @@ if ($connect) {
         $orgAdminsOpenId = (int)($_POST['organization_id'] ?? 0);
         $targetId = (int)($_POST['admin_user_id'] ?? 0);
         $adminLabel = orgRegUserLabel($connect, $targetId);
-        $removed = attendanceRemoveOrganizationAdmin($connect, $targetId);
+        $orgName = orgRegOrganizationName($connect, $orgAdminsOpenId);
+        $removed = attendanceRemoveOrganizationAdmin($connect, $targetId, $orgAdminsOpenId);
         if (!empty($removed['ok'])) {
             if (function_exists('logActivity')) {
-                logActivity($connect, $userId, $authUsername, 'SuperAdmin', 'Organization', 'Removed ' . $adminLabel . ' as organization admin', 'Success');
+                logActivity($connect, $userId, $authUsername, 'SuperAdmin', 'Organization', 'Removed ' . $adminLabel . ' as admin of ' . $orgName, 'Success');
             }
             $orgRegNoticeTitle = 'Admin removed';
-            $orgRegNotice = $adminLabel . ' is no longer an organization admin.';
+            $orgRegNotice = $adminLabel . ' is no longer an admin of ' . $orgName . '.';
+            if ($removed['remaining'] > 0) {
+                $orgRegNotice .= ' They are still an admin of ' . $removed['remaining'] . ' other organization' . ($removed['remaining'] === 1 ? '' : 's') . '.';
+            } elseif (!empty($removed['demoted'])) {
+                $orgRegNotice .= ' Their account is a student account again.';
+            }
         } else {
             $orgAdminsError = 'That admin could not be removed. Reload the page and try again.';
         }

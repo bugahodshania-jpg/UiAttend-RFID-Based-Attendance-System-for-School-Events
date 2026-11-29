@@ -1823,6 +1823,9 @@ require_once __DIR__ . '/user_school_info.php';
 if ($connect) {
     mysqli_set_charset($connect,'utf8mb4');
     mysqli_query($connect,"SET time_zone='+08:00'");
+    // Role the page checked before including this file (orgLegacyGuard below may already
+    // refresh $_SESSION['auth_role'] from the database, so remember it first).
+    $uiattendRoleAtEntry = session_status() === PHP_SESSION_ACTIVE ? (string)($_SESSION['auth_role'] ?? '') : '';
     orgLegacyGuard($connect);
     ensureAccountSetupColumns($connect);
     ensureSuperAdminSessionLock($connect);
@@ -1830,15 +1833,31 @@ if ($connect) {
     ensureUserSchoolInfoTable($connect);
     // Organization admin assignment can switch an account between User and Admin;
     // apply that to an already signed-in session on its next request.
-    if (session_status() === PHP_SESSION_ACTIVE && in_array($_SESSION['auth_role'] ?? '', ['User', 'Admin'], true) && !empty($_SESSION['auth_user_id'])) {
+    if (session_status() === PHP_SESSION_ACTIVE && in_array($uiattendRoleAtEntry, ['User', 'Admin'], true) && !empty($_SESSION['auth_user_id'])) {
         $roleRes = @mysqli_query($connect, 'SELECT role FROM users WHERE id = ' . (int)$_SESSION['auth_user_id'] . ' LIMIT 1');
         $roleRow = $roleRes ? mysqli_fetch_assoc($roleRes) : null;
-        if ($roleRow && in_array($roleRow['role'], ['User', 'Admin'], true) && $roleRow['role'] !== $_SESSION['auth_role']) {
+        if ($roleRow && in_array($roleRow['role'], ['User', 'Admin'], true) && $roleRow['role'] !== $uiattendRoleAtEntry) {
             $_SESSION['auth_role'] = $roleRow['role'];
+            unset($_SESSION['attendance_active_org_id'], $_SESSION['attendance_org_admin'], $_SESSION['attendance_org_name']);
+            // The page that included this file already passed its role check under the OLD
+            // role, so finishing this request could show it without the right limits. Stop
+            // here and let the login page route the account to its new dashboard.
+            if (PHP_SAPI !== 'cli') {
+                $docRoot = rtrim(str_replace('\\', '/', (string)($_SERVER['DOCUMENT_ROOT'] ?? '')), '/');
+                $appRoot = str_replace('\\', '/', dirname(__DIR__));
+                $appUrl = ($docRoot !== '' && stripos($appRoot, $docRoot) === 0) ? substr($appRoot, strlen($docRoot)) : '/UiAttend';
+                if (!headers_sent()) {
+                    header('Location: ' . $appUrl . '/views/login.php');
+                }
+                exit();
+            }
         }
     }
     if (session_status() === PHP_SESSION_ACTIVE && ($_SESSION['auth_role'] ?? '') === 'Admin') {
         $orgScopeRow = attendanceAdminScopeForSession($connect);
+        // Kept for the sidebar's organization switcher: some pages close the connection
+        // before they render the sidebar.
+        $GLOBALS['uiattendAdminScopeAtLoad'] = $orgScopeRow;
         $_SESSION['attendance_org_admin'] = $orgScopeRow ? 1 : 0;
         if ($orgScopeRow) {
             $_SESSION['attendance_org_name'] = (string)($orgScopeRow['organization_name'] ?? '');

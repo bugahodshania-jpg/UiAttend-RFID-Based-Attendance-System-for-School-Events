@@ -15,6 +15,7 @@
     required: 'Enter a school ID.',
     not_found: 'No student was found for that school ID or RFID.',
     not_student: 'Only student accounts can be recorded.',
+    out_of_scope: "This student is outside your organization's student scope.",
     not_approved: 'This account is not approved for attendance.',
     blocked: 'This account is blocked and cannot be recorded.',
     no_event: 'Select an approved event scheduled for today.',
