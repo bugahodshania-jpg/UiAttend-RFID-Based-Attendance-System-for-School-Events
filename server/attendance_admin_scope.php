@@ -9,6 +9,11 @@
 // kept in the session and re-checked against this table on every request). Every scope
 // helper below filters to that organization only. An Admin with no assignment gets a
 // "denied" scope and sees nothing (fail closed).
+//
+// Students who are organization admins keep the User role. They sign in as students and
+// switch into "admin mode" for one of their organizations after confirming their password
+// (server/switch_role.php). While in admin mode the session acts as role Admin for that
+// organization only; see attendanceEffectiveRole().
 // Events and attendance records still refer to an organization by its name.
 function ensureAttendanceAdminScopes($connect) {
     static $done = false;
@@ -111,7 +116,7 @@ function attendanceOrganizationsWithAdmins($connect) {
     }
     $res = @mysqli_query(
         $connect,
-        "SELECT a.organization_id, a.user_id, a.previous_role, u.first_name, u.last_name, u.username
+        "SELECT a.organization_id, a.user_id, a.previous_role, u.role, u.first_name, u.last_name, u.username
          FROM attendance_organization_admins a JOIN users u ON u.id = a.user_id
          ORDER BY u.first_name, u.last_name"
     );
@@ -159,9 +164,10 @@ function attendanceAssignableAdminUsers($connect) {
     return $users;
 }
 
-// Links a user to an organization. A student (User) is promoted to Admin. previous_role
-// always holds the role from before the user's FIRST assignment, so removing them from
-// their last organization restores it.
+// Links a user to an organization. Roles are never changed: a student stays a student and
+// reaches the organization through admin mode. previous_role records the account's role at
+// the time of its first assignment (kept for reference). A student without an admin
+// privileges row gets the full organization-admin privileges used while in admin mode.
 function attendanceAssignOrganizationAdmin($connect, $organizationId, $targetUserId, $actorUserId) {
     $organizationId = (int)$organizationId;
     $targetUserId = (int)$targetUserId;
@@ -170,7 +176,8 @@ function attendanceAssignOrganizationAdmin($connect, $organizationId, $targetUse
         return ['ok' => false, 'error' => 'Choose a user.'];
     }
     ensureAttendanceAdminScopes($connect);
-    if (!attendanceOrganizationById($connect, $organizationId)) {
+    $org = attendanceOrganizationById($connect, $organizationId);
+    if (!$org) {
         return ['ok' => false, 'error' => 'That organization no longer exists.'];
     }
     $user = null;
@@ -186,41 +193,33 @@ function attendanceAssignOrganizationAdmin($connect, $organizationId, $targetUse
     if (in_array($organizationId, $user['org_ids'], true)) {
         return ['ok' => false, 'error' => 'That user is already an admin of this organization.'];
     }
-    $role = (string)$user['role'];
-    $previousRole = $role;
-    if ($user['org_ids']) {
-        $res = @mysqli_query($connect, "SELECT previous_role FROM attendance_organization_admins WHERE user_id = " . $targetUserId . " ORDER BY assigned_at, organization_id LIMIT 1");
-        $row = $res ? mysqli_fetch_assoc($res) : null;
-        if ($row && $row['previous_role'] !== '') $previousRole = (string)$row['previous_role'];
+    if (!attendanceSchoolInScope($connect, $user['college'] ?? '', $user['program'] ?? '', $org['scope_type'], $org['scope_value'])) {
+        return ['ok' => false, 'error' => 'That user is not in this organization\'s student scope, so they cannot be its admin.'];
     }
-
+    $role = (string)$user['role'];
     $stmt = mysqli_prepare($connect, "INSERT INTO attendance_organization_admins (user_id, organization_id, previous_role, assigned_by) VALUES (?, ?, ?, ?)");
     if (!$stmt) {
         return ['ok' => false, 'error' => 'Unable to assign this admin.'];
     }
-    mysqli_begin_transaction($connect);
-    mysqli_stmt_bind_param($stmt, 'iisi', $targetUserId, $organizationId, $previousRole, $actorUserId);
+    mysqli_stmt_bind_param($stmt, 'iisi', $targetUserId, $organizationId, $role, $actorUserId);
     $ok = mysqli_stmt_execute($stmt);
     $duplicate = !$ok && mysqli_errno($connect) === 1062;
     mysqli_stmt_close($stmt);
-    if ($ok && $role === 'User') {
-        $ok = (bool)@mysqli_query($connect, "UPDATE users SET role = 'Admin' WHERE id = " . $targetUserId);
-    }
     if (!$ok) {
-        mysqli_rollback($connect);
         return ['ok' => false, 'error' => $duplicate ? 'That user is already an admin of this organization.' : 'Unable to assign this admin.'];
     }
-    mysqli_commit($connect);
     if ($role === 'User' && function_exists('saveAdminPrivileges') && function_exists('getFullAdminPrivileges')) {
-        saveAdminPrivileges($connect, $targetUserId, getFullAdminPrivileges());
+        $has = @mysqli_query($connect, "SELECT 1 FROM admin_privileges WHERE user_id = " . $targetUserId . " LIMIT 1");
+        if (!$has || !mysqli_num_rows($has)) {
+            saveAdminPrivileges($connect, $targetUserId, getFullAdminPrivileges());
+        }
     }
-    return ['ok' => true, 'promoted' => $role === 'User', 'other_organizations' => count($user['org_ids'])];
+    return ['ok' => true, 'student' => $role === 'User', 'other_organizations' => count($user['org_ids'])];
 }
 
-// Unlinks an admin from ONE organization. Only when that was their last organization is
-// the role recorded at their first assignment restored: User for promoted students (and
-// for the Admin accounts that were created only for an organization), Admin for someone
-// who was already an Admin. A restored student also loses the admin privileges row.
+// Unlinks an admin from ONE organization. Roles are never changed. A student removed from
+// their last organization loses the admin privileges row (they can no longer enter admin
+// mode anyway); an Admin account with no organization left simply has no access.
 function attendanceRemoveOrganizationAdmin($connect, $targetUserId, $organizationId) {
     $targetUserId = (int)$targetUserId;
     $organizationId = (int)$organizationId;
@@ -229,7 +228,7 @@ function attendanceRemoveOrganizationAdmin($connect, $targetUserId, $organizatio
     }
     ensureAttendanceAdminScopes($connect);
     $row = null;
-    if ($stmt = mysqli_prepare($connect, "SELECT a.previous_role, u.role FROM attendance_organization_admins a JOIN users u ON u.id = a.user_id WHERE a.user_id = ? AND a.organization_id = ? LIMIT 1")) {
+    if ($stmt = mysqli_prepare($connect, "SELECT u.role FROM attendance_organization_admins a JOIN users u ON u.id = a.user_id WHERE a.user_id = ? AND a.organization_id = ? LIMIT 1")) {
         mysqli_stmt_bind_param($stmt, 'ii', $targetUserId, $organizationId);
         mysqli_stmt_execute($stmt);
         $res = mysqli_stmt_get_result($stmt);
@@ -246,21 +245,15 @@ function attendanceRemoveOrganizationAdmin($connect, $targetUserId, $organizatio
         $res = @mysqli_query($connect, "SELECT COUNT(*) FROM attendance_organization_admins WHERE user_id = " . $targetUserId);
         $remaining = $res ? (int)mysqli_fetch_row($res)[0] : 0;
     }
-    $demoted = false;
-    if ($ok && $remaining === 0) {
-        $restore = in_array($row['previous_role'], ['User', 'Admin'], true) ? $row['previous_role'] : 'User';
-        if ($row['role'] === 'Admin' && $restore === 'User') {
-            $ok = (bool)@mysqli_query($connect, "UPDATE users SET role = 'User' WHERE id = " . $targetUserId)
-                && (bool)@mysqli_query($connect, "DELETE FROM admin_privileges WHERE user_id = " . $targetUserId);
-            $demoted = true;
-        }
+    if ($ok && $remaining === 0 && $row['role'] === 'User') {
+        $ok = (bool)@mysqli_query($connect, "DELETE FROM admin_privileges WHERE user_id = " . $targetUserId);
     }
     if (!$ok) {
         mysqli_rollback($connect);
         return ['ok' => false];
     }
     mysqli_commit($connect);
-    return ['ok' => true, 'remaining' => $remaining, 'demoted' => $demoted];
+    return ['ok' => true, 'remaining' => $remaining, 'student' => $row['role'] === 'User'];
 }
 
 // How many events and attendance records point at an organization name.
@@ -415,6 +408,76 @@ function attendanceRegisteredOrganizations($connect) {
     return $names;
 }
 
+// ---- Admin mode -------------------------------------------------------------------------
+// The role a signed-in session acts with, given the account's role in the database:
+//   SuperAdmin / Admin -> unchanged (Admin accounts always work inside an organization)
+//   User               -> 'Admin' only while the session is in admin mode for an organization
+//                         the student is still assigned to; otherwise 'User'.
+// Admin mode is cleared (and the session falls back to the student dashboard) as soon as
+// the assignment it relies on is gone.
+function attendanceEffectiveRole($connect, $userId, $dbRole) {
+    $dbRole = (string)$dbRole;
+    if ($dbRole !== 'User') {
+        unset($_SESSION['org_admin_mode']);
+        return $dbRole;
+    }
+    if (empty($_SESSION['org_admin_mode'])) {
+        return 'User';
+    }
+    $active = (int)($_SESSION['attendance_active_org_id'] ?? 0);
+    foreach (attendanceAdminOrganizationsForUser($connect, $userId) as $org) {
+        if ($org['organization_id'] === $active) {
+            return 'Admin';
+        }
+    }
+    unset($_SESSION['org_admin_mode'], $_SESSION['attendance_active_org_id']);
+    return 'User';
+}
+
+// What the profile menu's "Switch role / organization" offers the signed-in account.
+// Returns null when there is nothing to switch to.
+function attendanceRoleSwitchOptions($connect) {
+    if (!$connect || session_status() !== PHP_SESSION_ACTIVE || empty($_SESSION['auth_user_id'])) {
+        return null;
+    }
+    $sessionRole = (string)($_SESSION['auth_role'] ?? '');
+    if ($sessionRole !== 'User' && $sessionRole !== 'Admin') {
+        return null;
+    }
+    $userId = (int)$_SESSION['auth_user_id'];
+    $res = @mysqli_query($connect, "SELECT role FROM users WHERE id = " . $userId . " LIMIT 1");
+    $dbRole = $res ? (string)(mysqli_fetch_row($res)[0] ?? '') : '';
+    if ($dbRole !== 'User' && $dbRole !== 'Admin') {
+        return null;
+    }
+    $orgs = attendanceAdminOrganizationsForUser($connect, $userId);
+    $isStudent = $dbRole === 'User';
+    $inAdminMode = $sessionRole === 'Admin';
+    $current = $inAdminMode ? (int)($_SESSION['attendance_active_org_id'] ?? 0) : 0;
+    $choices = [];
+    if ($isStudent && $inAdminMode) {
+        $choices[] = ['target' => 'student', 'label' => 'Student dashboard', 'detail' => 'Your own attendance and concerns'];
+    }
+    foreach ($orgs as $org) {
+        if ($inAdminMode && $org['organization_id'] === $current) {
+            continue;
+        }
+        $choices[] = [
+            'target' => (string)$org['organization_id'],
+            'label' => $org['organization_name'],
+            'detail' => 'Organization admin · ' . preg_replace('/^\x{00B7}\s*/u', '', attendanceAdminScopeLabel(['organization_name' => '', 'scope_type' => $org['scope_type'], 'scope_value' => $org['scope_value']])),
+        ];
+    }
+    if (!$choices) {
+        return null;
+    }
+    $currentLabel = 'Student';
+    foreach ($orgs as $org) {
+        if ($org['organization_id'] === $current) $currentLabel = $org['organization_name'] . ' (organization admin)';
+    }
+    return ['current' => $inAdminMode ? $currentLabel : 'Student', 'choices' => $choices];
+}
+
 // Organizations an Admin is assigned to, with each one's student scope.
 function attendanceAdminOrganizationsForUser($connect, $userId) {
     $orgs = [];
@@ -546,6 +609,90 @@ function attendanceStoredCatalogName($connect, $kind, $code) {
     return $name;
 }
 
+// What a student's school info must contain to fall inside an organization's student scope.
+// Returns null for "All students" (no condition), otherwise
+//   ['column' => 'college'|'program', 'needles' => [...]]
+// A student matches when that column equals, or contains, any needle (case-insensitive).
+// Needles cover the code, the catalog name and the name stored in the colleges/programs
+// tables, because older records store "CEIT" while newer ones store full names.
+// Shared by the SQL filters below and the admin picker, so both agree on who is in scope.
+function attendanceScopeNeedles($connect, $type, $value) {
+    static $cache = [];
+    $type = (string)$type;
+    $value = trim((string)$value);
+    if ($value === '' || ($type !== 'college' && $type !== 'program')) {
+        return null;
+    }
+    $key = $type . ':' . $value;
+    if (isset($cache[$key])) {
+        return $cache[$key];
+    }
+    require_once __DIR__ . '/csu_programs.php';
+    $needles = [$value];
+    if ($type === 'college') {
+        if ($value === 'GRAD') {
+            $needles[] = 'Graduate';
+        }
+        $catalog = csuCollegeCatalog();
+        if (!empty($catalog[$value]['name'])) {
+            $needles[] = $catalog[$value]['name'];
+        }
+    } else {
+        $program = csuProgramByCode($value);
+        if (!empty($program['name'])) {
+            $needles[] = $program['name'];
+        }
+        if (!empty($program['group'])) {
+            $needles[] = $program['group'];
+        }
+    }
+    $stored = $connect ? attendanceStoredCatalogName($connect, $type, $value) : '';
+    if ($stored !== '') {
+        $needles[] = $stored;
+    }
+    $needles = array_values(array_unique(array_filter(array_map('trim', $needles), 'strlen')));
+    return $cache[$key] = ['column' => $type, 'needles' => $needles];
+}
+
+// PHP twin of the SQL condition: is a student with this college/program inside the scope?
+function attendanceSchoolInScope($connect, $college, $program, $type, $value) {
+    if ((string)$type === 'all') {
+        return true;
+    }
+    $rule = attendanceScopeNeedles($connect, $type, $value);
+    if (!$rule) {
+        return (string)$type === 'all';
+    }
+    $haystack = trim((string)($rule['column'] === 'college' ? $college : $program));
+    if ($haystack === '') {
+        return false;
+    }
+    foreach ($rule['needles'] as $needle) {
+        if (strcasecmp($haystack, $needle) === 0 || stripos($haystack, $needle) !== false) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// SQL condition for one scope (type/value), against the user_school_info alias given.
+function attendanceScopeSchoolSql($connect, $type, $value, $schoolAlias) {
+    if ((string)$type === 'all') {
+        return '';
+    }
+    $rule = attendanceScopeNeedles($connect, $type, $value);
+    if (!$rule) {
+        return '';
+    }
+    $column = $schoolAlias . '.' . $rule['column'];
+    $parts = [];
+    foreach ($rule['needles'] as $needle) {
+        $safe = mysqli_real_escape_string($connect, $needle);
+        $parts[] = "$column = '$safe' OR $column LIKE '%$safe%'";
+    }
+    return ' AND (' . implode(' OR ', $parts) . ')';
+}
+
 function attendanceAdminSchoolMatchSql($connect, $schoolAlias) {
     $scope = attendanceAdminScopeForSession($connect);
     if (!$scope) {
@@ -554,49 +701,7 @@ function attendanceAdminSchoolMatchSql($connect, $schoolAlias) {
     if (!empty($scope['denied'])) {
         return ' AND 1=0';
     }
-    $value = trim((string)($scope['scope_value'] ?? ''));
-    $type = (string)($scope['scope_type'] ?? 'all');
-    if ($value === '' || $type === 'all') {
-        return '';
-    }
-    $needles = [$value];
-    $column = $schoolAlias . '.college';
-    if ($type === 'college') {
-        if ($value === 'GRAD') {
-            $needles[] = 'Graduate';
-        }
-        require_once __DIR__ . '/csu_programs.php';
-        $catalog = csuCollegeCatalog();
-        if (!empty($catalog[$value]['name'])) {
-            $needles[] = $catalog[$value]['name'];
-        }
-        $stored = attendanceStoredCatalogName($connect, 'college', $value);
-        if ($stored !== '') {
-            $needles[] = $stored;
-        }
-    } elseif ($type === 'program') {
-        $column = $schoolAlias . '.program';
-        require_once __DIR__ . '/csu_programs.php';
-        $program = csuProgramByCode($value);
-        if (!empty($program['name'])) {
-            $needles[] = $program['name'];
-        }
-        if (!empty($program['group'])) {
-            $needles[] = $program['group'];
-        }
-        $stored = attendanceStoredCatalogName($connect, 'program', $value);
-        if ($stored !== '') {
-            $needles[] = $stored;
-        }
-    } else {
-        return '';
-    }
-    $parts = [];
-    foreach ($needles as $needle) {
-        $safe = mysqli_real_escape_string($connect, $needle);
-        $parts[] = "$column = '$safe' OR $column LIKE '%$safe%'";
-    }
-    return ' AND (' . implode(' OR ', $parts) . ')';
+    return attendanceScopeSchoolSql($connect, (string)($scope['scope_type'] ?? 'all'), (string)($scope['scope_value'] ?? ''), $schoolAlias);
 }
 
 function attendanceAdminScopeSql($connect, $recordAlias, $schoolAlias, $userAlias = '', $includeUnregistered = false) {

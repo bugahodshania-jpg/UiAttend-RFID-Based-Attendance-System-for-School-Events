@@ -100,7 +100,7 @@ if ($connect) {
                     $adminLabel = orgRegUserLabel($connect, $orgRegOld['admin_user_id']);
                     $assigned = attendanceAssignOrganizationAdmin($connect, $newOrgId, $orgRegOld['admin_user_id'], $userId);
                     if (!empty($assigned['ok'])) {
-                        $orgRegNotice .= ' ' . $adminLabel . ' is its admin' . (!empty($assigned['promoted']) ? ' and now has Admin access.' : '.');
+                        $orgRegNotice .= ' ' . $adminLabel . ' is its admin' . (!empty($assigned['student']) ? ' and can switch to it from their profile menu.' : '.');
                         if (function_exists('logActivity')) {
                             logActivity($connect, $userId, $authUsername, 'SuperAdmin', 'Organization', 'Assigned ' . $adminLabel . ' as admin of ' . $orgRegOld['organization_name'], 'Success');
                         }
@@ -133,7 +133,7 @@ if ($connect) {
                     logActivity($connect, $userId, $authUsername, 'SuperAdmin', 'Organization', 'Assigned ' . $adminLabel . ' as admin of ' . $orgName, 'Success');
                 }
                 $orgRegNoticeTitle = 'Admin added';
-                $orgRegNotice = $adminLabel . ' is now an admin of ' . $orgName . (!empty($assigned['promoted']) ? ' and has Admin access.' : '.')
+                $orgRegNotice = $adminLabel . ' is now an admin of ' . $orgName . (!empty($assigned['student']) ? '. They stay a student and switch to this organization from their profile menu.' : '.')
                     . (!empty($assigned['other_organizations']) ? ' They can switch between their organizations from the sidebar.' : '');
             }
         }
@@ -154,35 +154,31 @@ if ($connect) {
             $orgRegNotice = $adminLabel . ' is no longer an admin of ' . $orgName . '.';
             if ($removed['remaining'] > 0) {
                 $orgRegNotice .= ' They are still an admin of ' . $removed['remaining'] . ' other organization' . ($removed['remaining'] === 1 ? '' : 's') . '.';
-            } elseif (!empty($removed['demoted'])) {
-                $orgRegNotice .= ' Their account is a student account again.';
+            } elseif (!empty($removed['student'])) {
+                $orgRegNotice .= ' They no longer have an organization to switch to.';
             }
         } else {
             $orgAdminsError = 'That admin could not be removed. Reload the page and try again.';
         }
     }
 
-    // Edit an organization's name and student scope.
+    // Edit an organization's name. The student scope is fixed after registration (its admins
+    // were chosen for that scope), so any scope sent with the form is ignored and the stored
+    // scope is kept.
     if ($isPost && isset($_POST['edit_org'])) {
         $orgEditOld = [
             'organization_id' => (int)($_POST['organization_id'] ?? 0),
             'organization_name' => preg_replace('/\s+/', ' ', trim((string)($_POST['organization_name'] ?? ''))),
-            'scope_type' => (string)($_POST['scope_type'] ?? 'all'),
-            'college' => (string)($_POST['college'] ?? ''),
-            'program_college' => (string)($_POST['program_college'] ?? ''),
-            'program' => (string)($_POST['program'] ?? ''),
         ];
-        $scopeType = $orgEditOld['scope_type'];
-        if ($orgEditOld['organization_name'] === '' || strlen($orgEditOld['organization_name']) > 150) {
+        $existingOrg = attendanceOrganizationById($connect, $orgEditOld['organization_id']);
+        if (!$existingOrg) {
+            $orgEditError = 'That organization no longer exists.';
+            $orgEditOld = [];
+        } elseif ($orgEditOld['organization_name'] === '' || strlen($orgEditOld['organization_name']) > 150) {
             $orgEditError = 'Enter the organization name (up to 150 characters).';
-        } elseif (!in_array($scopeType, ['all', 'college', 'program'], true)) {
-            $orgEditError = 'Choose a student scope.';
-        } elseif ($scopeType === 'college' && !isset($orgRegCatalog[$orgEditOld['college']])) {
-            $orgEditError = 'Choose a college.';
-        } elseif ($scopeType === 'program' && (!isset($orgRegCatalog[$orgEditOld['program_college']]) || !csuProgramBelongsToCollege($orgEditOld['program'], $orgEditOld['program_college']))) {
-            $orgEditError = 'Choose the college, then a program from that college.';
         } else {
-            $scopeValue = $scopeType === 'college' ? $orgEditOld['college'] : ($scopeType === 'program' ? $orgEditOld['program'] : '');
+            $scopeType = (string)$existingOrg['scope_type'];
+            $scopeValue = (string)$existingOrg['scope_value'];
             $updated = attendanceUpdateOrganization($connect, $orgEditOld['organization_id'], $orgEditOld['organization_name'], $scopeType, $scopeValue);
             if (empty($updated['ok'])) {
                 $orgEditError = $updated['error'] ?? 'Unable to save these changes.';

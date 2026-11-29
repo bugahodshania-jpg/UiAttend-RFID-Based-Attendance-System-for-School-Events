@@ -11,8 +11,9 @@ if (!isset($pendingConcerns)) {
     }
 }
 
-// Organization Admins: show which organization the pages are limited to, and let an
-// admin of several organizations switch. The server re-checks every switch.
+// Organization Admins: show which organization the pages are limited to. Switching
+// organization (or back to the student dashboard) is done from the profile menu and needs
+// the account's password (views/shared/role_switcher.php -> server/switch_role.php).
 $navOrgScope = null;
 if (($_SESSION['auth_role'] ?? '') === 'Admin') {
     // Prefer a fresh lookup; fall back to the scope db.php resolved at the start of this
@@ -22,54 +23,54 @@ if (($_SESSION['auth_role'] ?? '') === 'Admin') {
         ? attendanceAdminScopeForSession($connect)
         : ($GLOBALS['uiattendAdminScopeAtLoad'] ?? null);
 }
-if ($navOrgScope) {
-    if (empty($_SESSION['attendance_switch_token'])) {
-        $_SESSION['attendance_switch_token'] = bin2hex(random_bytes(16));
-    }
-}
 ?>
 <?php if ($navOrgScope): ?>
             <div class="org-switcher<?php echo !empty($navOrgScope['denied']) ? ' is-denied' : ''; ?>" id="org-switcher">
-                <span class="org-switcher-label">Organization</span>
+                <span class="org-switcher-label"><?php echo !empty($_SESSION['org_admin_mode']) ? 'Organization · admin mode' : 'Organization'; ?></span>
                 <?php if (!empty($navOrgScope['denied'])): ?>
                     <p class="org-switcher-denied">You are not assigned to an organization yet. Ask the Super Admin to add you as an organization admin.</p>
-                <?php elseif (count($navOrgScope['organizations']) === 1): ?>
-                    <div class="org-switcher-current" title="<?php echo htmlspecialchars($navOrgScope['organization_name']); ?>"><?php echo htmlspecialchars($navOrgScope['organization_name']); ?></div>
                 <?php else: ?>
-                    <form method="post" action="../../server/switch_organization.php" class="org-switcher-form">
-                        <input type="hidden" name="switch_token" value="<?php echo htmlspecialchars($_SESSION['attendance_switch_token']); ?>">
-                        <input type="hidden" name="return_to" value="<?php echo htmlspecialchars($attendanceNavPage); ?>">
-                        <select name="organization_id" aria-label="Active organization" onchange="this.form.submit()">
-                            <?php foreach ($navOrgScope['organizations'] as $navOrg): ?>
-                                <option value="<?php echo (int)$navOrg['organization_id']; ?>"<?php echo (int)$navOrg['organization_id'] === (int)$navOrgScope['organization_id'] ? ' selected' : ''; ?>><?php echo htmlspecialchars($navOrg['organization_name']); ?></option>
-                            <?php endforeach; ?>
-                        </select>
-                        <noscript><button type="submit">Switch</button></noscript>
-                    </form>
-                    <span class="org-switcher-hint">Pages show this organization only.</span>
+                    <div class="org-switcher-current" title="<?php echo htmlspecialchars($navOrgScope['organization_name']); ?>"><?php echo htmlspecialchars($navOrgScope['organization_name']); ?></div>
+                    <?php if (count($navOrgScope['organizations']) > 1 || !empty($_SESSION['org_admin_mode'])): ?>
+                        <span class="org-switcher-hint">Switch from your profile menu (bottom left).</span>
+                    <?php endif; ?>
                 <?php endif; ?>
             </div>
             <style>
             .org-switcher { margin: 0 0 10px; padding: 10px 12px; border-radius: 6px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); }
             .org-switcher-label { display: block; margin-bottom: 6px; font-size: 0.62rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: rgba(255,255,255,0.6); }
             .org-switcher-current { font-size: 0.82rem; font-weight: 600; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-            .org-switcher-form select {
-              width: 100%; padding: 6px 8px; border-radius: 4px; border: 1px solid rgba(255,255,255,0.25);
-              background: #fff; color: #0f172a; font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer;
-            }
             .org-switcher-hint { display: block; margin-top: 5px; font-size: 0.66rem; color: rgba(255,255,255,0.6); }
             .org-switcher.is-denied { background: rgba(254,202,202,0.14); border-color: rgba(254,202,202,0.45); }
             .org-switcher-denied { margin: 0; font-size: 0.72rem; line-height: 1.4; color: #fee2e2; }
             </style>
             <script>
             (function () {
-                // Every Admin page has its own sidebar markup; put the switcher at the top of it.
+                // Every Admin page has its own sidebar markup; put the organization box at the top of it.
                 var box = document.getElementById('org-switcher');
                 var nav = box && box.closest('.sidebar-nav');
                 if (nav && nav.firstElementChild !== box) nav.insertBefore(box, nav.firstElementChild);
             })();
             </script>
 <?php endif; ?>
+<?php include __DIR__ . '/role_switcher.php'; ?>
+<?php
+// Slim sidebar scrollbar for every page that uses this nav (Admin: dark teal sidebar,
+// Super Admin: white sidebar), instead of the browser's default one with arrow buttons.
+$navThumb = ($_SESSION['auth_role'] ?? '') === 'SuperAdmin' ? ['rgba(100,116,139,0.35)', 'rgba(100,116,139,0.6)'] : ['rgba(255,255,255,0.28)', 'rgba(255,255,255,0.5)'];
+?>
+            <style>
+            /* Firefox only: in Chrome/Edge these standard properties would switch off the
+               ::-webkit-scrollbar styling below (rounded thumb, no arrow buttons). */
+            @supports not selector(::-webkit-scrollbar) {
+              .sidebar-nav { scrollbar-width: thin; scrollbar-color: <?php echo $navThumb[0]; ?> transparent; }
+            }
+            .sidebar-nav::-webkit-scrollbar { width: 6px; }
+            .sidebar-nav::-webkit-scrollbar-track { background: transparent; }
+            .sidebar-nav::-webkit-scrollbar-thumb { background: <?php echo $navThumb[0]; ?>; border-radius: 999px; }
+            .sidebar-nav::-webkit-scrollbar-thumb:hover { background: <?php echo $navThumb[1]; ?>; }
+            .sidebar-nav::-webkit-scrollbar-button { display: none; height: 0; }
+            </style>
             <span class="sidebar-label sidebar-label-group">Cards</span>
             <a href="Rfid_uids.php" class="side-item<?php echo $attendanceNavPage === 'Rfid_uids.php' ? ' active' : ''; ?>">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

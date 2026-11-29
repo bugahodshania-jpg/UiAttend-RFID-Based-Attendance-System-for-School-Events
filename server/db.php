@@ -1831,14 +1831,18 @@ if ($connect) {
     ensureSuperAdminSessionLock($connect);
     ensureAttendanceEventsTable($connect);
     ensureUserSchoolInfoTable($connect);
-    // Organization admin assignment can switch an account between User and Admin;
-    // apply that to an already signed-in session on its next request.
+    // The role this session acts with can change between requests: a Super Admin may change
+    // the account's role, or remove the organization a student's admin mode relies on.
+    // Compare the role the page was checked against with the role the session may have now.
     if (session_status() === PHP_SESSION_ACTIVE && in_array($uiattendRoleAtEntry, ['User', 'Admin'], true) && !empty($_SESSION['auth_user_id'])) {
         $roleRes = @mysqli_query($connect, 'SELECT role FROM users WHERE id = ' . (int)$_SESSION['auth_user_id'] . ' LIMIT 1');
         $roleRow = $roleRes ? mysqli_fetch_assoc($roleRes) : null;
-        if ($roleRow && in_array($roleRow['role'], ['User', 'Admin'], true) && $roleRow['role'] !== $uiattendRoleAtEntry) {
-            $_SESSION['auth_role'] = $roleRow['role'];
-            unset($_SESSION['attendance_active_org_id'], $_SESSION['attendance_org_admin'], $_SESSION['attendance_org_name']);
+        $effectiveRole = ($roleRow && function_exists('attendanceEffectiveRole'))
+            ? attendanceEffectiveRole($connect, (int)$_SESSION['auth_user_id'], $roleRow['role'])
+            : ($roleRow['role'] ?? '');
+        if ($roleRow && in_array($effectiveRole, ['User', 'Admin'], true) && $effectiveRole !== $uiattendRoleAtEntry) {
+            $_SESSION['auth_role'] = $effectiveRole;
+            unset($_SESSION['attendance_org_admin'], $_SESSION['attendance_org_name']);
             // The page that included this file already passed its role check under the OLD
             // role, so finishing this request could show it without the right limits. Stop
             // here and let the login page route the account to its new dashboard.
@@ -1865,6 +1869,9 @@ if ($connect) {
             unset($_SESSION['attendance_org_name']);
         }
     }
+    // Choices for the profile menu's "Switch role / organization" (kept for pages that close
+    // the connection before rendering their sidebar).
+    $GLOBALS['uiattendRoleSwitchAtLoad'] = function_exists('attendanceRoleSwitchOptions') ? attendanceRoleSwitchOptions($connect) : null;
     enforceAccountSetup($connect);
     enforceActiveSuperAdminSession($connect);
 }

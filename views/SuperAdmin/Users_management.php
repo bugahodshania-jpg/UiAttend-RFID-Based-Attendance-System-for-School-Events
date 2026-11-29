@@ -420,6 +420,27 @@ if ($connect) {
         }
     }
 
+    /* Organizations each Admin is assigned to (shown when the Admin role label is clicked) */
+    $adminOrgsByUser = [];
+    if (function_exists('ensureAttendanceAdminScopes')) {
+        ensureAttendanceAdminScopes($connect);
+        $orgRes = mysqli_query($connect, "SELECT a.user_id, a.assigned_at, o.name, o.scope_type, o.scope_value
+            FROM attendance_organization_admins a
+            JOIN attendance_organizations o ON o.id = a.organization_id
+            ORDER BY o.name");
+        while ($orgRes && $orgRow = mysqli_fetch_assoc($orgRes)) {
+            // attendanceAdminScopeLabel() gives "<org> · <students>"; with no org name only "· <students>" is left.
+            $scopeText = function_exists('attendanceAdminScopeLabel')
+                ? preg_replace('/^\x{00B7}\s*/u', '', attendanceAdminScopeLabel(['organization_name' => '', 'scope_type' => $orgRow['scope_type'], 'scope_value' => $orgRow['scope_value']]))
+                : $orgRow['scope_type'];
+            $adminOrgsByUser[(int)$orgRow['user_id']][] = [
+                'name' => $orgRow['name'],
+                'scope' => $scopeText,
+                'assigned' => $orgRow['assigned_at'] ? date('M j, Y', strtotime($orgRow['assigned_at'])) : '',
+            ];
+        }
+    }
+
     /* Role breakdown (approved only) */
     $q = mysqli_query($connect, "SELECT role, COUNT(*) AS c FROM users WHERE approval_status = 'Approved' GROUP BY role");
     if ($q) {
@@ -1037,7 +1058,19 @@ function statusClass($active) {
                                                 </div>
                                             </td>
                                             <td><?php echo htmlspecialchars($u['email']); ?></td>
-                                            <td><span class="role-text <?php echo roleTextClass($u['role']); ?>"><?php echo htmlspecialchars($u['role']); ?></span></td>
+                                            <td>
+                                                <?php $uOrgs = $adminOrgsByUser[(int)$u['id']] ?? []; ?>
+                                                <?php if ($u['role'] === 'Admin' || ($u['role'] === 'User' && $uOrgs)): // Admins, and students who administer organizations ?>
+                                                    <button type="button" class="role-text <?php echo roleTextClass($u['role']); ?> role-link"
+                                                            data-admin-orgs="<?php echo htmlspecialchars(json_encode($uOrgs, JSON_UNESCAPED_UNICODE)); ?>"
+                                                            data-admin-name="<?php echo htmlspecialchars(fullName($u)); ?>"
+                                                            data-admin-username="<?php echo htmlspecialchars($u['username']); ?>"
+                                                            data-admin-role="<?php echo htmlspecialchars($u['role']); ?>"
+                                                            title="<?php echo $uOrgs ? htmlspecialchars('Admin of ' . implode(', ', array_column($uOrgs, 'name'))) : 'Not assigned to an organization'; ?>"><?php echo htmlspecialchars($u['role']); ?><?php if (!$uOrgs): ?><span class="role-link-warn" aria-label="not assigned to an organization">!</span><?php endif; ?><?php if ($u['role'] === 'User'): ?><span class="role-link-tag">Org admin</span><?php endif; ?></button>
+                                                <?php else: ?>
+                                                    <span class="role-text <?php echo roleTextClass($u['role']); ?>"><?php echo htmlspecialchars($u['role']); ?></span>
+                                                <?php endif; ?>
+                                            </td>
                                             <td>
                                                 <div class="status-cell">
                                                     <span class="status-pill <?php echo htmlspecialchars($acctStatus['pill']); ?>"><?php echo htmlspecialchars($acctStatus['label']); ?></span>
@@ -1232,6 +1265,76 @@ function statusClass($active) {
             </div>
         </div>
     </div>
+
+    <!-- ADMIN ORGANIZATIONS MODAL (opened from the "Admin" role label) -->
+    <div class="confirm-overlay" id="admin-orgs-modal" aria-hidden="true">
+        <div class="confirm-card admin-orgs-card" role="dialog" aria-modal="true" aria-labelledby="admin-orgs-title">
+            <div class="admin-orgs-head">
+                <h3 class="confirm-title" id="admin-orgs-title">Organizations</h3>
+                <p class="admin-orgs-sub" id="admin-orgs-sub"></p>
+            </div>
+            <ul class="admin-orgs-list" id="admin-orgs-list"></ul>
+            <div class="admin-orgs-empty" id="admin-orgs-empty" hidden>
+                <strong>Not assigned to any organization</strong>
+                <span>This Admin has no access to attendance pages until they are added as an admin of an organization.</span>
+            </div>
+            <div class="confirm-actions admin-orgs-actions">
+                <a href="Organization_registration.php" class="confirm-btn confirm-cancel admin-orgs-manage">Manage in Organization Registration</a>
+                <button type="button" class="confirm-btn confirm-ok" onclick="closeModal('admin-orgs-modal')">Close</button>
+            </div>
+        </div>
+    </div>
+    <style>
+    .role-link { background: none; border: 0; padding: 2px 0; font-family: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+    .role-link:hover, .role-link:focus-visible { opacity: 0.8; outline: none; }
+    .role-link-tag { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font-size: 0.66rem; font-weight: 700; text-decoration: none; display: inline-block; }
+    .role-link-warn { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 5px; border-radius: 50%; background: #fef3c7; color: #b45309; font-size: 0.65rem; font-weight: 800; }
+    .admin-orgs-card { max-width: 520px; width: calc(100% - 32px); text-align: left; }
+    .admin-orgs-head { margin-bottom: 14px; }
+    .admin-orgs-head .confirm-title { margin: 0 0 4px; text-align: left; }
+    .admin-orgs-sub { margin: 0; font-size: 0.85rem; color: #64748b; }
+    .admin-orgs-list { list-style: none; margin: 0 0 6px; padding: 0; border: 1px solid #e2e8f0; border-radius: 8px; max-height: 320px; overflow-y: auto; }
+    .admin-orgs-list li { padding: 11px 14px; border-top: 1px solid #e2e8f0; }
+    .admin-orgs-list li:first-child { border-top: 0; }
+    .admin-orgs-list strong { display: block; font-size: 0.92rem; color: #0f172a; }
+    .admin-orgs-list span { display: block; margin-top: 2px; font-size: 0.8rem; color: #64748b; }
+    .admin-orgs-empty { padding: 12px 14px; border: 1px solid #fde68a; border-radius: 8px; background: #fffbeb; }
+    .admin-orgs-empty strong { display: block; color: #92400e; font-size: 0.9rem; }
+    .admin-orgs-empty span { display: block; margin-top: 3px; color: #a16207; font-size: 0.82rem; }
+    .admin-orgs-actions { justify-content: space-between; margin-top: 16px; }
+    .admin-orgs-manage { text-decoration: none; display: inline-flex; align-items: center; }
+    </style>
+    <script>
+    // Clicking the "Admin" role label lists the organizations that admin is assigned to.
+    document.addEventListener('click', function (event) {
+        var btn = event.target.closest ? event.target.closest('.role-link[data-admin-orgs]') : null;
+        if (!btn) return;
+        var orgs = [];
+        try { orgs = JSON.parse(btn.getAttribute('data-admin-orgs') || '[]'); } catch (e) { orgs = []; }
+        document.getElementById('admin-orgs-title').textContent = btn.getAttribute('data-admin-name') + "'s organizations";
+        document.getElementById('admin-orgs-sub').textContent = '@' + btn.getAttribute('data-admin-username')
+            + (orgs.length ? ' is an admin of ' + orgs.length + ' organization' + (orgs.length === 1 ? '' : 's') + '.' : '')
+            + (btn.getAttribute('data-admin-role') === 'User' ? ' They sign in as a student and switch to an organization from their profile menu.' : '');
+        var list = document.getElementById('admin-orgs-list');
+        list.innerHTML = '';
+        orgs.forEach(function (org) {
+            var li = document.createElement('li');
+            var name = document.createElement('strong');
+            name.textContent = org.name;
+            var meta = document.createElement('span');
+            meta.textContent = 'Students: ' + org.scope + (org.assigned ? ' \u00b7 Admin since ' + org.assigned : '');
+            li.appendChild(name);
+            li.appendChild(meta);
+            list.appendChild(li);
+        });
+        list.hidden = orgs.length === 0;
+        document.getElementById('admin-orgs-empty').hidden = orgs.length !== 0;
+        openModal('admin-orgs-modal');
+    });
+    document.getElementById('admin-orgs-modal').addEventListener('click', function (event) {
+        if (event.target === this) closeModal('admin-orgs-modal');
+    });
+    </script>
 
     <!-- UNBLOCK CONFIRM MODAL -->
     <div class="confirm-overlay" id="unblock-modal" aria-hidden="true">

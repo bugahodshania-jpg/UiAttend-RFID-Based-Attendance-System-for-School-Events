@@ -82,12 +82,13 @@ function orgRegUserPicker($id, $users, $selectedId, $required) {
 }
 
 // Scope fields (scope type + college / program pickers) shared by both modals.
-function orgRegScopeFields($prefix, $catalog, $old) {
+function orgRegScopeFields($prefix, $catalog, $old, $locked = false) {
     $type = $old['scope_type'] ?? 'all';
+    $lock = $locked ? ' disabled' : '';
     ob_start(); ?>
                 <div class="schedule-field span-2">
                     <label for="<?php echo $prefix; ?>-scope-type">Student scope</label>
-                    <select id="<?php echo $prefix; ?>-scope-type" name="scope_type" required>
+                    <select id="<?php echo $prefix; ?>-scope-type" name="scope_type" required<?php echo $lock; ?>>
                         <option value="all"<?php echo $type === 'all' ? ' selected' : ''; ?>>All Students</option>
                         <option value="college"<?php echo $type === 'college' ? ' selected' : ''; ?>>By college</option>
                         <option value="program"<?php echo $type === 'program' ? ' selected' : ''; ?>>By program</option>
@@ -95,18 +96,24 @@ function orgRegScopeFields($prefix, $catalog, $old) {
                 </div>
                 <div class="schedule-field span-2<?php echo $type === 'college' ? '' : ' is-hidden'; ?>" id="<?php echo $prefix; ?>-college-box">
                     <label for="<?php echo $prefix; ?>-college">College</label>
-                    <select id="<?php echo $prefix; ?>-college" name="college"><?php echo orgRegCollegeOptions($catalog, $old['college'] ?? ''); ?></select>
+                    <select id="<?php echo $prefix; ?>-college" name="college"<?php echo $lock; ?>><?php echo orgRegCollegeOptions($catalog, $old['college'] ?? ''); ?></select>
                 </div>
                 <div class="schedule-field span-2<?php echo $type === 'program' ? '' : ' is-hidden'; ?>" id="<?php echo $prefix; ?>-program-college-box">
                     <label for="<?php echo $prefix; ?>-program-college">Which college belongs</label>
-                    <select id="<?php echo $prefix; ?>-program-college" name="program_college"><?php echo orgRegCollegeOptions($catalog, $old['program_college'] ?? ''); ?></select>
+                    <select id="<?php echo $prefix; ?>-program-college" name="program_college"<?php echo $lock; ?>><?php echo orgRegCollegeOptions($catalog, $old['program_college'] ?? ''); ?></select>
                 </div>
                 <div class="schedule-field span-2<?php echo $type === 'program' ? '' : ' is-hidden'; ?>" id="<?php echo $prefix; ?>-program-box">
                     <label for="<?php echo $prefix; ?>-program">Program</label>
-                    <select id="<?php echo $prefix; ?>-program" name="program" data-selected="<?php echo htmlspecialchars($old['program'] ?? ''); ?>">
+                    <select id="<?php echo $prefix; ?>-program" name="program" data-selected="<?php echo htmlspecialchars($old['program'] ?? ''); ?>"<?php echo $lock; ?>>
                         <option value="">Select a college first</option>
                     </select>
                 </div>
+<?php if ($locked): ?>
+                <p class="org-field-hint org-scope-locked-hint span-2">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
+                    The student scope can't be changed after registration, because its admins were chosen for these students.
+                </p>
+<?php endif; ?>
 <?php
     return ob_get_clean();
 }
@@ -168,7 +175,7 @@ function orgRegScopeFields($prefix, $catalog, $old) {
                                             'user_id' => (int)$a['user_id'],
                                             'name' => $name !== '' ? $name : $a['username'],
                                             'username' => $a['username'],
-                                            'was_student' => $a['previous_role'] === 'User',
+                                            'was_student' => ($a['role'] ?? '') === 'User',
                                             'other_orgs' => array_values(array_filter($orgAdminOrgNames[(int)$a['user_id']] ?? [], function ($n) use ($row) {
                                                 return $n !== $row['name'];
                                             })),
@@ -231,7 +238,7 @@ function orgRegScopeFields($prefix, $catalog, $old) {
                 <div class="schedule-field span-2">
                     <label for="org-admin-user">Admin <span class="org-optional">(optional)</span></label>
                     <?php echo orgRegUserPicker('org-admin-user', $orgAssignableUsers, $orgRegOld['admin_user_id'] ?? 0, false); ?>
-                    <p class="org-field-hint">Leave empty to add admins later. A student chosen here gets Admin access for this organization.</p>
+                    <p class="org-field-hint">Only users inside the student scope above are listed. Leave empty to add admins later. A student stays a student and switches to this organization from their profile menu.</p>
                 </div>
             </div>
             <div class="confirm-actions">
@@ -247,7 +254,7 @@ function orgRegScopeFields($prefix, $catalog, $old) {
     <div class="confirm-card schedule-card" role="dialog" aria-modal="true" aria-labelledby="org-edit-title">
         <div class="schedule-modal-head">
             <h3 id="org-edit-title">Edit organization</h3>
-            <p>Change the organization name or the students it covers.</p>
+            <p>Change the organization name. Its student scope is shown for reference.</p>
         </div>
         <div class="schedule-form-error" id="org-edit-error"<?php echo $orgEditError === '' ? ' hidden' : ''; ?>><?php echo htmlspecialchars($orgEditError); ?></div>
         <form method="post" id="org-edit-form">
@@ -258,7 +265,7 @@ function orgRegScopeFields($prefix, $catalog, $old) {
                     <input type="text" id="edit-name" name="organization_name" maxlength="150" required value="<?php echo htmlspecialchars($orgEditOld['organization_name'] ?? ''); ?>">
                     <p class="org-field-hint" id="edit-rename-hint" hidden></p>
                 </div>
-                <?php echo orgRegScopeFields('edit', $orgRegCatalog, $orgEditOld); ?>
+                <?php echo orgRegScopeFields('edit', $orgRegCatalog, $orgEditOld, true); ?>
             </div>
             <div class="confirm-actions org-edit-actions">
                 <button type="button" class="org-delete-toggle" id="org-delete-toggle">
@@ -306,7 +313,7 @@ function orgRegScopeFields($prefix, $catalog, $old) {
                         <?php echo orgRegUserPicker('org-admins-pick', $orgAssignableUsers, 0, true); ?>
                         <button type="submit" class="confirm-btn confirm-ok" name="add_org_admin" value="1">Add</button>
                     </div>
-                    <p class="org-field-hint">A person can be an admin of several organizations and switches between them from their sidebar. A student added here gets Admin access.</p>
+                    <p class="org-field-hint">Only users inside this organization's student scope are listed. A person can be an admin of several organizations. A student stays a student and switches to this organization from their profile menu.</p>
                 <?php endif; ?>
             </form>
         </div>
@@ -363,6 +370,11 @@ function orgRegScopeFields($prefix, $catalog, $old) {
    (align-items stays flex-start so a validation message below the box doesn't stretch the button). */
 .org-admins-add-row .confirm-btn { height: 44px; padding-top: 0; padding-bottom: 0; box-sizing: border-box; }
 .org-admins-add-row .confirm-btn { flex: 0 0 auto; }
+#org-edit-modal select:disabled {
+  background-color: #f1f5f9; color: #64748b; border-color: #e2e8f0; cursor: not-allowed; opacity: 1;
+}
+.org-scope-locked-hint { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin: -4px 0 0; color: #64748b; }
+.org-scope-locked-hint svg { flex: 0 0 auto; }
 .org-optional { font-weight: 400; text-transform: none; letter-spacing: 0; color: #94a3b8; }
 .org-user-picker { position: relative; flex: 1; min-width: 0; }
 .org-user-trigger {
@@ -428,8 +440,22 @@ function orgRegScopeFields($prefix, $catalog, $old) {
 .org-delete-confirm:hover { background: #b91c1c; }
 </style>
 <script type="application/json" id="org-assignable-users"><?php
-    echo json_encode(array_map(function ($u) use ($orgAdminOrgNames) {
+    // For each user, the catalog colleges/programs whose student scope they fall into,
+    // using attendanceSchoolInScope() so the picker agrees with the server's check.
+    $orgScopeTargets = ['college' => array_keys($orgRegCatalog), 'program' => []];
+    foreach ($orgRegCatalog as $orgCollege) {
+        foreach ($orgCollege['programs'] as $orgProgram) $orgScopeTargets['program'][] = $orgProgram['code'];
+    }
+    echo json_encode(array_map(function ($u) use ($orgAdminOrgNames, $orgScopeTargets, $connect) {
+        $inColleges = array_values(array_filter($orgScopeTargets['college'], function ($code) use ($u, $connect) {
+            return attendanceSchoolInScope($connect, $u['college'] ?? '', $u['program'] ?? '', 'college', $code);
+        }));
+        $inPrograms = array_values(array_filter($orgScopeTargets['program'], function ($code) use ($u, $connect) {
+            return attendanceSchoolInScope($connect, $u['college'] ?? '', $u['program'] ?? '', 'program', $code);
+        }));
         return [
+            'in_colleges' => $inColleges,
+            'in_programs' => $inPrograms,
             'id' => (int)$u['id'],
             'name' => trim($u['first_name'] . ' ' . $u['last_name']) !== '' ? trim($u['first_name'] . ' ' . $u['last_name']) : $u['username'],
             'username' => $u['username'],
@@ -557,8 +583,8 @@ function orgRegScopeFields($prefix, $catalog, $old) {
         document.getElementById('delete-org-name').textContent = data.name;
         if (!keepFields) {
             editName.value = data.name;
-            editScope.set(data);
         }
+        editScope.set(data);   // locked fields: always the stored scope
         var effects = document.getElementById('delete-org-effects');
         effects.innerHTML = '';
         [
@@ -604,7 +630,7 @@ function orgRegScopeFields($prefix, $catalog, $old) {
             var meta = document.createElement('span');
             meta.textContent = '@' + admin.username + (admin.other_orgs.length
                 ? ' · also admin of ' + admin.other_orgs.join(', ')
-                : (admin.was_student ? ' · returns to student when removed' : ' · stays an Admin account when removed'));
+                : (admin.was_student ? ' · student' : ' · admin account'));
             who.appendChild(strong); who.appendChild(meta);
             var btn = document.createElement('button');
             btn.type = 'button';
@@ -614,7 +640,7 @@ function orgRegScopeFields($prefix, $catalog, $old) {
                 var msg = 'Remove ' + admin.name + ' as admin of ' + data.name + '?\n\nThey lose admin access to this organization.'
                     + (admin.other_orgs.length
                         ? ' They stay an admin of ' + admin.other_orgs.join(', ') + '.'
-                        : (admin.was_student ? ' Their account becomes a student account again.' : ''));
+                        : '');
                 if (!window.confirm(msg)) return;
                 document.getElementById('org-admin-remove-id').value = admin.user_id;
                 document.getElementById('org-admin-remove-form').submit();
@@ -625,7 +651,10 @@ function orgRegScopeFields($prefix, $catalog, $old) {
         list.hidden = data.admin_list.length === 0;
         document.getElementById('org-admins-empty').hidden = data.admin_list.length !== 0;
         var picker = adminsModal.querySelector('.org-user-picker');
-        if (picker && picker.reset) picker.reset(data.id);
+        if (picker && picker.reset) {
+            var orgScopeValue = data.scope_type === 'college' ? data.college : (data.scope_type === 'program' ? data.program : '');
+            picker.reset(data.id, { type: data.scope_type, value: orgScopeValue, label: orgScopeValue ? scopeLabel(data.scope_type, orgScopeValue) : '' });
+        }
         setOpen(adminsModal, true);
     }
     window.orgOpenAdmins = function (tr) {
@@ -687,9 +716,22 @@ function orgRegScopeFields($prefix, $catalog, $old) {
         var placeholder = picker.getAttribute('data-placeholder');
         var CLEAR = { id: '', clear: true };
         var excludeOrg = 0;   // organization whose current admins are left out of the list
+        var fixedScope = null; // {type, value} of the organization being edited (Admins modal)
         var shown = [];
+        // The student scope the list is limited to: a fixed one (Admins modal) or, for the
+        // register form, whatever is currently selected in that form.
+        function currentScope() {
+            if (fixedScope) return fixedScope;
+            return typeof picker.liveScope === 'function' ? picker.liveScope() : { type: 'all', value: '' };
+        }
+        function inScope(u, scope) {
+            if (!scope || scope.type === 'all') return true;
+            if (!scope.value) return false;
+            return (scope.type === 'college' ? u.in_colleges : u.in_programs).indexOf(scope.value) !== -1;
+        }
         function candidates() {
-            return assignableUsers.filter(function (u) { return u.org_ids.indexOf(excludeOrg) === -1; });
+            var scope = currentScope();
+            return assignableUsers.filter(function (u) { return u.org_ids.indexOf(excludeOrg) === -1 && inScope(u, scope); });
         }
         var active = -1;
         // The modal card is transformed, which would make position:fixed relative to
@@ -709,8 +751,13 @@ function orgRegScopeFields($prefix, $catalog, $old) {
             });
             shown = (optional && !words.length ? [CLEAR] : []).concat(found);
             list.innerHTML = '';
+            var scopeNow = currentScope();
+            var emptyText = pool.length ? 'No users match "' + esc(search.value.trim()) + '"'
+                : (scopeNow.type !== 'all' && !scopeNow.value)
+                    ? 'Choose the ' + (scopeNow.type === 'college' ? 'college' : 'program') + ' first'
+                    : (scopeNow.type === 'all' ? 'No users are available' : 'No users in this ' + scopeNow.type);
             if (!found.length && !(optional && !words.length)) {
-                list.innerHTML = '<li class="org-user-none">' + (pool.length ? 'No users match "' + esc(search.value.trim()) + '"' : 'No users are available') + '</li>';
+                list.innerHTML = '<li class="org-user-none">' + emptyText + '</li>';
             }
             shown.forEach(function (u, i) {
                 var li = document.createElement('li');
@@ -741,9 +788,10 @@ function orgRegScopeFields($prefix, $catalog, $old) {
             var sel = shown.findIndex(function (u) { return !u.clear && String(u.id) === hidden.value; });
             active = sel >= 0 && !words.length ? sel : (shown.length ? 0 : -1);
             paint(true);
+            var inWhat = scopeNow.type === 'all' ? '' : (' in ' + (scopeNow.label || scopeNow.value || 'this scope'));
             count.textContent = words.length
-                ? found.length + ' of ' + pool.length + ' users'
-                : pool.length + ' user' + (pool.length === 1 ? '' : 's') + ' available';
+                ? found.length + ' of ' + pool.length + ' users' + inWhat
+                : pool.length + ' user' + (pool.length === 1 ? '' : 's') + (inWhat || ' available');
         }
         function paint(scroll) {
             Array.prototype.forEach.call(list.children, function (li, i) { li.classList.toggle('is-active', i === active); });
@@ -778,12 +826,12 @@ function orgRegScopeFields($prefix, $catalog, $old) {
             trigger.setAttribute('aria-expanded', 'false');
             if (focusTrigger) trigger.focus();
         }
-        function choose(u) {
+        function choose(u, keepFocus) {
             hidden.value = u.clear ? '' : u.id;
             triggerLabel.textContent = u.clear ? placeholder : labelOf(u);
             picker.classList.toggle('has-choice', !u.clear);
             setError('');
-            close(true);
+            close(!keepFocus);
         }
 
         trigger.addEventListener('click', function () { if (isOpen()) close(false); else open(); });
@@ -831,8 +879,19 @@ function orgRegScopeFields($prefix, $catalog, $old) {
             new MutationObserver(function () { if (!modal.classList.contains('open')) close(false); })
                 .observe(modal, { attributes: true, attributeFilter: ['class'] });
         }
-        picker.reset = function (organizationId) {
+        // Drops the current choice when it is no longer inside the scope (register form).
+        picker.revalidate = function () {
+            if (hidden.value === '') return;
+            var still = candidates().some(function (u) { return String(u.id) === hidden.value; });
+            if (!still) {
+                choose(CLEAR, true);
+                setError('The chosen admin is not in this student scope, so the choice was cleared.');
+            }
+            if (isOpen()) { render(); place(); }
+        };
+        picker.reset = function (organizationId, scope) {
             excludeOrg = parseInt(organizationId, 10) || 0;
+            fixedScope = scope || null;
             hidden.value = '';
             triggerLabel.textContent = placeholder;
             picker.classList.remove('has-choice');
@@ -841,6 +900,32 @@ function orgRegScopeFields($prefix, $catalog, $old) {
         };
     }
     document.querySelectorAll('.org-user-picker').forEach(wirePicker);
+
+    function scopeLabel(type, value) {
+        if (type === 'college') return value + (catalog[value] ? ' (' + catalog[value].name + ')' : '');
+        if (type === 'program') {
+            for (var c in catalog) {
+                var hit = (catalog[c].programs || []).filter(function (p) { return p.code === value; })[0];
+                if (hit) return hit.code + ' (' + hit.name + ')';
+            }
+        }
+        return value;
+    }
+    // Register form: the admin list follows the scope chosen above it.
+    var regPicker = document.getElementById('org-admin-user') && document.getElementById('org-admin-user').closest('.org-user-picker');
+    if (regPicker) {
+        regPicker.liveScope = function () {
+            var type = document.getElementById('reg-scope-type').value;
+            var value = type === 'college' ? document.getElementById('reg-college').value
+                : type === 'program' ? document.getElementById('reg-program').value : '';
+            return { type: type, value: value, label: value ? scopeLabel(type, value) : '' };
+        };
+        ['reg-scope-type', 'reg-college', 'reg-program-college', 'reg-program'].forEach(function (fieldId) {
+            var field = document.getElementById(fieldId);
+            // Run after the scope fields' own change handlers have refreshed the program list.
+            if (field) field.addEventListener('change', function () { window.setTimeout(regPicker.revalidate, 0); });
+        });
+    }
 
     var orgTable = document.getElementById('org-admins-table');
     var orgPagination = document.getElementById('org-admins-pagination');
