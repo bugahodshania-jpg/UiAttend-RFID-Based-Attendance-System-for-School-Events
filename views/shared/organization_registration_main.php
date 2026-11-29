@@ -428,7 +428,7 @@ function orgRegScopeFields($prefix, $catalog, $old) {
 .org-delete-confirm:hover { background: #b91c1c; }
 </style>
 <script type="application/json" id="org-assignable-users"><?php
-    echo json_encode(array_map(function ($u) {
+    echo json_encode(array_map(function ($u) use ($orgAdminOrgNames) {
         return [
             'id' => (int)$u['id'],
             'name' => trim($u['first_name'] . ' ' . $u['last_name']) !== '' ? trim($u['first_name'] . ' ' . $u['last_name']) : $u['username'],
