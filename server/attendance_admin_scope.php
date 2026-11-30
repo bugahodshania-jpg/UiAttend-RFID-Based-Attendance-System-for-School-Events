@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/delete_request_evidence.php';
 
 function ensureAttendanceAdminScopes($connect) {
     if (!$connect) {
@@ -23,7 +24,7 @@ function attendanceRegisteredOrganizations($connect) {
     }
     ensureAttendanceAdminScopes($connect);
     $names = [];
-    $res = @mysqli_query($connect, "SELECT DISTINCT organization_name FROM attendance_admin_scopes WHERE TRIM(organization_name) <> '' ORDER BY organization_name");
+    $res = @mysqli_query($connect, "SELECT DISTINCT a.organization_name FROM attendance_admin_scopes a JOIN users u ON u.id = a.user_id WHERE u.role = 'Admin' AND TRIM(a.organization_name) <> '' ORDER BY a.organization_name");
     if ($res) {
         while ($row = mysqli_fetch_assoc($res)) {
             $names[] = (string)$row['organization_name'];
@@ -64,33 +65,6 @@ function attendanceAdminScopeForSession($connect) {
         return $row ?: null;
     }
     return null;
-}
-
-function attendanceAdminScopeLabel($scope) {
-    if (!$scope) {
-        return '';
-    }
-    $organization = trim((string)($scope['organization_name'] ?? ''));
-    $type = (string)($scope['scope_type'] ?? 'all');
-    $value = trim((string)($scope['scope_value'] ?? ''));
-    $range = 'All students';
-    if ($type === 'college' && $value !== '') {
-        require_once __DIR__ . '/csu_programs.php';
-        $catalog = csuCollegeCatalog();
-        $name = (string)($catalog[$value]['name'] ?? $value);
-        $range = $value === 'GRAD' ? $name : ($value . ' — ' . $name);
-    } elseif ($type === 'program' && $value !== '') {
-        require_once __DIR__ . '/csu_programs.php';
-        $program = csuProgramByCode($value);
-        if ($program && !empty($program['group'])) {
-            $range = $program['group'] . ' — ' . $program['name'];
-        } elseif ($program) {
-            $range = $program['code'] . ' — ' . $program['name'];
-        } else {
-            $range = $value;
-        }
-    }
-    return trim($organization . ' · ' . $range);
 }
 
 function attendanceStoredCatalogName($connect, $kind, $code) {
@@ -196,8 +170,8 @@ function attendanceAdminStudentScopeSql($connect, $userAlias, $schoolAlias) {
     if (!$scope) {
         return '';
     }
-    return " AND $userAlias.role IN ('User','Student') AND $userAlias.approval_status = 'Approved'"
-        . attendanceAdminSchoolMatchSql($connect, $schoolAlias);
+    /* Every admin works with every student; the organization only groups attendance records. */
+    return " AND $userAlias.role IN ('User','Student') AND $userAlias.approval_status = 'Approved'";
 }
 
 function attendanceAdminUserInScope($connect, $targetUserId) {
@@ -239,6 +213,25 @@ function attendanceAdminFindScopedRecord($connect, $recordId) {
     return $row ?: null;
 }
 
+function attendanceAdminScopedRecordIds($connect) {
+    if (!$connect || !attendanceAdminScopeForSession($connect)) {
+        return [];
+    }
+    $sql = "SELECT r.id
+            FROM attendance_records r
+            LEFT JOIN users u ON u.id = r.user_id
+            LEFT JOIN user_school_info s ON s.user_id = r.user_id
+            WHERE 1=1 " . attendanceAdminScopeSql($connect, 'r', 's', 'u');
+    $ids = [];
+    if ($res = mysqli_query($connect, $sql)) {
+        while ($row = mysqli_fetch_assoc($res)) {
+            $ids[(int)$row['id']] = true;
+        }
+        mysqli_free_result($res);
+    }
+    return $ids;
+}
+
 function attendanceAdminConcernInScope($connect, $concernId) {
     $scope = attendanceAdminScopeForSession($connect);
     if (!$scope) {
@@ -270,7 +263,7 @@ function attendanceAdminOwnsOrganizationName($connect, $organizationName) {
     return strcasecmp(trim((string)($scope['organization_name'] ?? '')), trim((string)$organizationName)) === 0;
 }
 
-function attendanceAdminQueueDeleteRequest($connect, $requestedBy, $requestedByUsername, $targetType, $targetId, $targetLabel, $reason) {
+function attendanceAdminQueueDeleteRequest($connect, $requestedBy, $requestedByUsername, $targetType, $targetId, $targetLabel, $reason, $proof = null) {
     $requestedBy = (int)$requestedBy;
     $targetId = (int)$targetId;
     $targetType = trim((string)$targetType);
@@ -280,8 +273,11 @@ function attendanceAdminQueueDeleteRequest($connect, $requestedBy, $requestedByU
     if (!$connect || $requestedBy <= 0 || $targetId <= 0 || $targetType === '' || $targetLabel === '') {
         return ['ok' => false, 'error' => 'save'];
     }
-    if (strlen($reason) > 500) {
-        $reason = substr($reason, 0, 500);
+    if (deletionReasonError($reason) !== null) {
+        return ['ok' => false, 'error' => 'reason'];
+    }
+    if (deletionEvidenceError($proof, $reason) !== null) {
+        return ['ok' => false, 'error' => 'proof'];
     }
     $existing = null;
     if ($stmt = mysqli_prepare($connect, "SELECT id FROM delete_requests WHERE requested_by = ? AND target_type = ? AND target_id = ? AND status = 'Pending' LIMIT 1")) {
@@ -299,6 +295,7 @@ function attendanceAdminQueueDeleteRequest($connect, $requestedBy, $requestedByU
         mysqli_stmt_bind_param($stmt, 'ississ', $requestedBy, $requestedByUsername, $targetType, $targetId, $targetLabel, $reason);
         $ok = mysqli_stmt_execute($stmt);
         mysqli_stmt_close($stmt);
+        $ok = completeDeletionRequestWithEvidence($connect, $ok, $proof);
     }
     return $ok ? ['ok' => true] : ['ok' => false, 'error' => 'save'];
 }

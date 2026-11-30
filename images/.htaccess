@@ -1,4 +1,4 @@
 RewriteEngine On
 RewriteCond %{HTTP_REFERER} !^$
-RewriteCond %{HTTP_REFERER} !^https?://localhost/UiAttend/ [NC]
+RewriteCond %{HTTP_REFERER} !^https?://localhost/UiAttend_system/ [NC]
 RewriteRule \.(jpg|jpeg|png|gif|svg|webp)$ - [NC,F,L]

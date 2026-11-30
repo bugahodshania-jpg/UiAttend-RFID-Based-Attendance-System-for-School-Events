@@ -26,6 +26,7 @@ $pendingApprovals = 0;
 $myDeletePending = 0;
 
 require_once __DIR__ . '/../../server/db.php';
+require_once __DIR__ . '/../../server/activity_log_details.php';
 $adminPrivileges = $connect ? getAdminPrivileges($connect, $userId) : getDefaultAdminPrivileges();
 $canRequestDeletion = !empty($adminPrivileges['can_request_deletion']);
 
@@ -62,7 +63,7 @@ if ((isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST')
         }
         $actorName = $_SESSION['auth_username'] ?? '';
         $actorRole = $_SESSION['auth_role'] ?? 'Admin';
-        logActivity($connect, $userId, $actorName, $actorRole, 'System', ($okReq ? 'Requested deletion of activity log entry #' . $actId : 'Failed to request deletion of activity log entry #' . $actId), $okReq ? 'Success' : 'Failed');
+        logSystem($connect, $userId, $actorName, $actorRole, 'System', ($okReq ? 'Requested deletion of activity log entry #' . $actId : 'Failed to request deletion of activity log entry #' . $actId), $okReq ? 'Success' : 'Failed');
         header('Location: ActivityLogs.php?requested=' . ($okReq ? 'success' : 'error'));
         exit();
     }
@@ -77,12 +78,11 @@ $stats = [
 ];
 $catCounts = [
     'All' => 0,
-    'Login' => 0,
-    'Logout' => 0,
     'Registration' => 0,
     'Account' => 0,
     'Security' => 0,
-    'System' => 0,
+    'Attendance' => 0,
+    'Activity' => 0,
 ];
 
 if ($connect) {
@@ -101,11 +101,16 @@ if ($connect) {
         mysqli_stmt_close($stmt);
     }
 
+    /* Admin sees only logs from Admin and User (Student) accounts (Super Admin activity is excluded).
+       Login and Logout events are shown on the Login Logs page instead. */
+    $activityLogsFrom = "activity_logs a JOIN users u ON u.id = a.user_id";
+    $logBaseFilter = "a.activity_type NOT IN ('System', 'Login', 'Logout') AND u.role IN ('Admin', 'User', 'Student')";
+
     $countSql = "SELECT
-                    (SELECT COUNT(*) FROM activity_logs) AS total,
-                    (SELECT COUNT(*) FROM activity_logs WHERE activity_status = 'Success') AS success,
-                    (SELECT COUNT(*) FROM activity_logs WHERE activity_status = 'Failed') AS failed,
-                    (SELECT COUNT(*) FROM activity_logs WHERE activity_time >= NOW() - INTERVAL 7 DAY) AS week";
+                    (SELECT COUNT(*) FROM $activityLogsFrom WHERE $logBaseFilter) AS total,
+                    (SELECT COUNT(*) FROM $activityLogsFrom WHERE $logBaseFilter AND a.activity_status = 'Success') AS success,
+                    (SELECT COUNT(*) FROM $activityLogsFrom WHERE $logBaseFilter AND a.activity_status = 'Failed') AS failed,
+                    (SELECT COUNT(*) FROM $activityLogsFrom WHERE $logBaseFilter AND a.activity_time >= NOW() - INTERVAL 7 DAY) AS week";
     $q = mysqli_query($connect, $countSql);
     if ($q && $r = mysqli_fetch_assoc($q)) {
         $stats['total']   = (int)$r['total'];
@@ -115,7 +120,7 @@ if ($connect) {
     }
     $catCounts['All'] = $stats['total'];
 
-    $qCat = mysqli_query($connect, "SELECT activity_type, COUNT(*) AS c FROM activity_logs GROUP BY activity_type");
+    $qCat = mysqli_query($connect, "SELECT a.activity_type, COUNT(*) AS c FROM $activityLogsFrom WHERE a.activity_type NOT IN ('System', 'Login', 'Logout') AND u.role IN ('Admin', 'User', 'Student') GROUP BY a.activity_type");
     if ($qCat) {
         while ($r = mysqli_fetch_assoc($qCat)) {
             $t = $r['activity_type'] ?? '';
@@ -123,10 +128,11 @@ if ($connect) {
         }
     }
 
-$res = mysqli_query($connect, "SELECT a.id, a.user_id, a.username, a.role, a.activity_type, a.description, a.activity_status, a.activity_time, a.ip_address, a.device, a.browser, a.os,
+$res = mysqli_query($connect, "SELECT a.id, a.user_id, a.username, u.role AS role, a.activity_type, a.description, a.activity_status, a.activity_time, a.ip_address, a.device, a.browser, a.os,
                                            u.user_id AS public_user_id, u.first_name, u.last_name
                                     FROM activity_logs a
-                                    LEFT JOIN users u ON u.id = a.user_id
+                                    JOIN users u ON u.id = a.user_id
+                                    WHERE a.activity_type NOT IN ('System', 'Login', 'Logout') AND u.role IN ('Admin', 'User', 'Student')
                                     ORDER BY a.activity_time DESC, a.id DESC
                                     LIMIT 300");
     if ($res) {
@@ -134,6 +140,7 @@ $res = mysqli_query($connect, "SELECT a.id, a.user_id, a.username, a.role, a.act
             $activities[] = $row;
         }
     }
+    attachDeleteRequestDetailsToActivities($connect, $activities, 'Admin', $userId);
 
     $pQ = mysqli_query($connect, "SELECT COUNT(*) AS c FROM users WHERE approval_status = 'Pending'");
     if ($pQ && $pR = mysqli_fetch_assoc($pQ)) {
@@ -157,6 +164,8 @@ function actTypePillClass($type) {
     if ($type === 'Registration') return 'pill-teal';
     if ($type === 'Account') return 'pill-amber';
     if ($type === 'Security') return 'pill-green';
+    if ($type === 'Attendance') return 'pill-teal';
+    if ($type === 'Activity') return 'pill-blue';
     return 'pill-red';
 }
 
@@ -188,7 +197,8 @@ function actIp($ip) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Activity Logs | UiAttend</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../../css/Admin/ActivityLogs.css?v=1.9">
+    <link rel="stylesheet" href="../../css/Admin/ActivityLogs.css?v=2.3">
+    <link rel="stylesheet" href="../../css/shared/activity_log_details.css?v=1">
     <link rel="stylesheet" href="../../css/shared/row-menu.css?v=1.0">
 </head>
 
@@ -207,54 +217,7 @@ function actIp($ip) {
         </div>
 
         <nav class="sidebar-nav">
-            <span class="sidebar-label">Main</span>
-            <a href="AdminDashboard.php" class="side-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3" y="3" width="7" height="7"></rect>
-                    <rect x="14" y="3" width="7" height="7"></rect>
-                    <rect x="14" y="14" width="7" height="7"></rect>
-                    <rect x="3" y="14" width="7" height="7"></rect>
-                </svg>
-                Dashboard
-            </a>
-
-            <span class="sidebar-label sidebar-label-group">Management</span>
-            <a href="Users_management.php" class="side-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="9" cy="7" r="4"></circle>
-                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-                    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-                </svg>
-                Users Management
-            </a>
-            <a href="RegistrationApproval.php" class="side-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="9" cy="7" r="4"></circle>
-                    <polyline points="16 11 18 13 22 9"></polyline>
-                </svg>
-                Pending Registration
-                <?php if ($pendingApprovals > 0): ?><span class="side-badge"><?php echo $pendingApprovals; ?></span><?php endif; ?>
-            </a>
-            <a href="MyDeleteRequest.php" class="side-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="3 6 5 6 21 6"></polyline>
-                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                </svg>
-                My Delete Request
-                <?php if ($myDeletePending > 0): ?><span class="side-badge badge-red"><?php echo $myDeletePending; ?></span><?php endif; ?>
-            </a>
-
-            <?php include __DIR__ . '/../shared/attendance_nav.php'; ?>
-
-            <span class="sidebar-label sidebar-label-group">System</span>
-            <a href="ActivityLogs.php" class="side-item active">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-                </svg>
-                Activity Logs
-            </a>
+            <?php include __DIR__ . '/_sidebar_nav.php'; ?>
         </nav>
 
         <div class="sidebar-footer">
@@ -374,10 +337,16 @@ function actIp($ip) {
                             <h3>All System Transactions</h3>
                             <p>Recent activity performed by Super Admins, Admins and Users (latest 300 records shown).</p>
                         </div>
-                        <button type="button" class="btn-export">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                            Export
-                        </button>
+                        <div class="dash-card-actions">
+                            <div class="user-search">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                                <input type="search" readonly onpointerdown="this.readOnly=false" onkeydown="this.readOnly=false" id="summary-search" placeholder="Search username, user ID, description or device" autocomplete="off" spellcheck="false" autocapitalize="off">
+                            </div>
+                            <button type="button" class="btn-export">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                                Export
+                            </button>
+                        </div>
                     </div>
 
                     <div class="users-toolbar">
@@ -385,12 +354,29 @@ function actIp($ip) {
                             <svg class="filter-select-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
                             <select id="activity-filter" class="filter-select" aria-label="Filter logs by activity">
                                 <option value="All" selected>All Activities (<?php echo $catCounts['All']; ?>)</option>
-                                <option value="Login">Login (<?php echo $catCounts['Login']; ?>)</option>
-                                <option value="Logout">Logout (<?php echo $catCounts['Logout']; ?>)</option>
                                 <option value="Registration">Registration (<?php echo $catCounts['Registration']; ?>)</option>
                                 <option value="Account">Account (<?php echo $catCounts['Account']; ?>)</option>
                                 <option value="Security">Security (<?php echo $catCounts['Security']; ?>)</option>
-                                <option value="System">System (<?php echo $catCounts['System']; ?>)</option>
+                                <option value="Attendance">Attendance (<?php echo $catCounts['Attendance']; ?>)</option>
+                                <option value="Activity">Activity (<?php echo $catCounts['Activity']; ?>)</option>
+                            </select>
+                        </div>
+
+                        <div class="filter-select-wrap">
+                            <svg class="filter-select-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+                            <select id="activity-role-filter" class="filter-select" aria-label="Filter logs by role">
+                                <option value="All" selected>All Roles</option>
+                                <option value="Admin">Admin</option>
+                                <option value="Student">Student</option>
+                            </select>
+                        </div>
+
+                        <div class="filter-select-wrap">
+                            <svg class="filter-select-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+                            <select id="activity-status-filter" class="filter-select" aria-label="Filter logs by status">
+                                <option value="All" selected>All Statuses (<?php echo $stats['total']; ?>)</option>
+                                <option value="Success">Success (<?php echo $stats['success']; ?>)</option>
+                                <option value="Failed">Failed (<?php echo $stats['failed']; ?>)</option>
                             </select>
                         </div>
 
@@ -404,10 +390,6 @@ function actIp($ip) {
                             </button>
                         </div>
 
-                        <div class="user-search">
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                            <input type="text" id="summary-search" placeholder="Search username, user ID, description or device" autocomplete="off">
-                        </div>
                     </div>
 
                     <div class="table-wrap">
@@ -431,6 +413,8 @@ function actIp($ip) {
                                 <?php else: ?>
                                     <?php foreach ($activities as $actRow): ?>
                                         <tr data-cat="<?php echo htmlspecialchars($actRow['activity_type']); ?>"
+                                            data-status="<?php echo htmlspecialchars($actRow['activity_status']); ?>"
+                                            data-role="<?php echo htmlspecialchars(in_array($actRow['role'] ?? '', ['User', 'Student'], true) ? 'Student' : (string)($actRow['role'] ?? '')); ?>"
                                             data-user="<?php echo htmlspecialchars(strtolower($actRow['username'] ?? '')); ?>"
                                             data-user-id="<?php echo htmlspecialchars(strtolower($actRow['public_user_id'] ?? '')); ?>"
                                             data-desc="<?php echo htmlspecialchars(strtolower($actRow['description'] ?? '')); ?>"
@@ -443,12 +427,27 @@ function actIp($ip) {
                                                     <div class="user-meta">
                                                         <span class="user-name"><?php echo htmlspecialchars(actDisplayName($actRow)); ?></span>
                                                         <span class="user-username">@<?php echo htmlspecialchars($actRow['username'] ?? 'unknown'); ?></span>
-                                                        <span class="user-role"><?php echo htmlspecialchars($actRow['role'] ?? 'User'); ?></span>
+                                                        <span class="user-role"><?php echo htmlspecialchars(in_array($actRow['role'] ?? '', ['User', 'Student'], true) ? 'Student' : (string)($actRow['role'] ?? 'Unknown')); ?></span>
                                                     </div>
                                                 </div>
                                             </td>
                                             <td><span class="status-pill <?php echo actTypePillClass($actRow['activity_type']); ?>"><?php echo htmlspecialchars($actRow['activity_type']); ?></span></td>
-                                            <td class="desc-cell"><?php echo htmlspecialchars($actRow['description'] ?? '-'); ?></td>
+                                            <td class="desc-cell">
+                                                <span><?php echo htmlspecialchars($actRow['description'] ?? '-'); ?></span>
+                                                <?php
+                                                    $detailRequestId = (int)($actRow['detail_request_id'] ?? 0);
+                                                    $detailProofMime = (string)($actRow['detail_proof_mime'] ?? '');
+                                                    $detailProofName = (string)($actRow['detail_proof_name'] ?? '');
+                                                    $detailProofUrl = $detailRequestId > 0 && $detailProofName !== '' && in_array($detailProofMime, ['application/pdf', 'image/jpeg', 'image/png'], true)
+                                                        ? '../../server/delete_request_proof.php?request_id=' . $detailRequestId : '';
+                                                ?>
+                                                <button type="button" class="activity-details-trigger"
+                                                    data-activity-description="<?php echo htmlspecialchars($actRow['description'] ?? '-', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>"
+                                                    data-activity-reason="<?php echo htmlspecialchars($actRow['detail_reason'] ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>"
+                                                    data-proof-name="<?php echo htmlspecialchars($detailProofName, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>"
+                                                    data-proof-mime="<?php echo htmlspecialchars($detailProofMime, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>"
+                                                    data-proof-url="<?php echo htmlspecialchars($detailProofUrl, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?>">View details</button>
+                                            </td>
                                             <td><span class="status-pill <?php echo actStatusPillClass($actRow['activity_status']); ?>"><?php echo htmlspecialchars($actRow['activity_status']); ?></span></td>
                                             <td>
                                                  <div class="device-cell">
@@ -475,11 +474,15 @@ function actIp($ip) {
 
         </main>
 
+        <?php include __DIR__ . '/../shared/activity_log_details_modal.php'; ?>
+
         <footer class="footer">
             &copy; <?php echo date('Y'); ?> UiAttend. All Rights Reserved.
         </footer>
     </div>
 
-    <script src="../../javascript/Admin/ActivityLogs.js?v=1.8"></script>
+    <script src="../../javascript/shared/table_export.js?v=1"></script>
+    <script src="../../javascript/Admin/ActivityLogs.js?v=2.1"></script>
+    <script src="../../javascript/shared/activity_log_details.js?v=1"></script>
 </body>
 </html>

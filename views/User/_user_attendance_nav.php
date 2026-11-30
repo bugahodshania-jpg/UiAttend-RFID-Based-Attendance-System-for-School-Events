@@ -11,11 +11,5 @@ $userAttPage = basename((string)($_SERVER['SCRIPT_NAME'] ?? ''));
                 </svg>
                 My Attendance
             </a>
-            <a href="My_concerns.php" class="side-item<?php echo $userAttPage === 'My_concerns.php' ? ' active' : ''; ?>">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-                </svg>
-                My Concerns
-            </a>
 
 

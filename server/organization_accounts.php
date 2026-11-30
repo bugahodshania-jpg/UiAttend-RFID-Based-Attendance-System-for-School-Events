@@ -1,18 +1,22 @@
 <?php
 require_once __DIR__.'/organization_service.php';
 function orgIssueOtp($db,$uid,$purpose) {
- orgRateLimit($db,'otp-send:'.$uid.':'.$purpose,1,120);$u=orgOne($db,'SELECT email FROM users WHERE id=?',[(int)$uid]);if(!$u)throw new DomainException('Account unavailable.');
+ orgRateLimit($db,'otp-send:'.$uid.':'.$purpose,1,120);$u=orgOne($db,'SELECT email, username, role FROM users WHERE id=?',[(int)$uid]);if(!$u)throw new DomainException('Account unavailable.');
  $otp=(string)random_int(100000,999999);require_once __DIR__.'/send_otp_mail.php';
- if(!send_first_login_otp_email($u['email'],$otp))throw new DomainException('Email could not be sent. Please retry later.');
+ $sent=send_first_login_otp_email($u['email'],$otp);
+ if(function_exists('logSystemEmail'))logSystemEmail($db,(int)$uid,(string)($u['username']??''),(string)($u['role']??''),$purpose==='activation'?'First-login code':'Organization email code',(string)$u['email'],(bool)$sent);
+ if(!$sent)throw new DomainException('Email could not be sent. Please retry later.');
  orgQuery($db,'UPDATE organization_otp_challenges SET consumed_at=NOW() WHERE user_id=? AND purpose=? AND consumed_at IS NULL',[(int)$uid,$purpose]);
  orgQuery($db,'INSERT INTO organization_otp_challenges(user_id,purpose,otp_hash,expires_at) VALUES(?,?,?,DATE_ADD(NOW(),INTERVAL 10 MINUTE))',[(int)$uid,$purpose,password_hash($otp,PASSWORD_DEFAULT)]);return (int)$db->insert_id;
 }
 function orgVerifyOtp($db,$uid,$purpose,$entered) {
  orgRateLimit($db,'otp-check:'.$uid.':'.$purpose.':'.($_SERVER['REMOTE_ADDR']??'local'),5,600);
- return orgTransaction($db,function()use($db,$uid,$purpose,$entered){$c=orgOne($db,'SELECT * FROM organization_otp_challenges WHERE user_id=? AND purpose=? ORDER BY id DESC LIMIT 1 FOR UPDATE',[(int)$uid,$purpose]);
- if(!$c||$c['consumed_at']||strtotime($c['expires_at'])<time()||$c['attempts']>=5)return false;
+ $verified = orgTransaction($db,function()use($db,$uid,$purpose,$entered){$c=orgOne($db,'SELECT * FROM organization_otp_challenges WHERE user_id=? AND purpose=? ORDER BY id DESC LIMIT 1 FOR UPDATE',[(int)$uid,$purpose]);
+ if(!$c||$c['consumed_at']||strtotime($c['expires_at'])<time()||$c['attempts']>=5){if($c&&empty($c['consumed_at'])&&strtotime((string)$c['expires_at'])<time()&&function_exists('logSystemOnce'))logSystemOnce($db,'org-otp-'.(int)$c['id'],(int)$uid,'','','OTP',($purpose==='activation'?'First-login email code expired after 10 minutes.':'Organization email code expired after 10 minutes.'),'Success');return false;}
  orgQuery($db,'UPDATE organization_otp_challenges SET attempts=attempts+1 WHERE id=?',[(int)$c['id']]);if(!password_verify($entered,$c['otp_hash']))return false;
  orgQuery($db,'UPDATE organization_otp_challenges SET consumed_at=NOW() WHERE id=?',[(int)$c['id']]);orgQuery($db,'UPDATE users SET email_verified=1,verified_email=email WHERE id=?',[(int)$uid]);orgAudit($db,'Email verified',['purpose'=>$purpose],null,(int)$uid);return true;});
+ if(function_exists('logSystem'))logSystem($db,(int)$uid,'','', 'OTP',($purpose==='activation'?'First-login email code':'Organization email code').($verified?' verified.':' verification failed.'),$verified?'Success':'Failed');
+ return $verified;
 }
 function orgValidateAccount($db,$p,$exclude=0) {
  foreach(['first_name','last_name','institutional_id','contact_number','username','email']as$f)if(trim($p[$f]??'')==='')throw new DomainException('Complete all required personal and account fields.');

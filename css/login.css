@@ -415,8 +415,31 @@ img { max-width: 100%; display: block; }
   border-radius: 2px;
 }
 
+.login-access-notice {
+  margin: 0 0 18px;
+  padding: 12px 14px;
+  border: 1px solid #fbbf24;
+  border-radius: 3px;
+  background: #fffbeb;
+  color: #78350f;
+  font-size: 0.85rem;
+  line-height: 1.5;
+}
+
+.login-access-notice a {
+  color: #92400e;
+  font-weight: 700;
+  text-decoration: underline;
+}
+
 .form-group {
   margin-bottom: 18px;
+}
+
+.login-inline-error {
+  color: red;
+  font-size: 13px;
+  margin-top: 2px;
 }
 
 .form-group label {
@@ -1891,8 +1914,13 @@ img { max-width: 100%; display: block; }
 }
 
 #resetSuccessModal .btn-primary-signin,
-#activationSuccessModal .btn-primary-signin {
+#activationSuccessModal .btn-primary-signin,
+#awaitingPrivilegesModal .btn-primary-signin {
   margin-top: 22px;
+}
+
+#awaitingPrivilegesModal .success-icon {
+  background: #d97706;
 }
 
 /* First-login OTP */

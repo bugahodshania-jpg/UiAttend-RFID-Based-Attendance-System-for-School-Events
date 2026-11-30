@@ -54,9 +54,11 @@ document.addEventListener('DOMContentLoaded', function(){
     });
   }
 
-  // Category filter select + search + date range + pagination
+  // Category, role, status, search, date range, and pagination
   (function initActivityFilters(){
     var filterSel = document.getElementById('activity-filter');
+    var roleSel = document.getElementById('activity-role-filter');
+    var statusSel = document.getElementById('activity-status-filter');
     var rows = document.querySelectorAll('.activity-table tbody tr[data-cat]');
     var emptyRow = document.getElementById('no-filter-match');
     var searchInput = document.getElementById('summary-search');
@@ -66,7 +68,15 @@ document.addEventListener('DOMContentLoaded', function(){
     var paginationEl = document.getElementById('activity-pagination');
     if (!filterSel) return;
 
+    var exportButton = document.querySelector('.btn-export');
+    if (exportButton) exportButton.addEventListener('click', function(){
+      var filename = exportButton.id === 'btn-export-system' ? 'superadmin-system-logs' : 'superadmin-activity-logs';
+      window.UiAttendTableExport(document.querySelector('.activity-table'), getFilteredRows(), filename);
+    });
+
     var activeCat = filterSel.value;
+    var activeRole = roleSel ? roleSel.value : 'All';
+    var activeStatus = statusSel ? statusSel.value : 'All';
     var query = '';
     var dateFrom = '';
     var dateTo = '';
@@ -78,6 +88,8 @@ document.addEventListener('DOMContentLoaded', function(){
       var matched = [];
       for (var i = 0; i < rows.length; i++) {
         var rowCat = rows[i].getAttribute('data-cat');
+        var rowRole = rows[i].getAttribute('data-role') || '';
+        var rowStatus = rows[i].getAttribute('data-status') || '';
         var rowUser = (rows[i].getAttribute('data-user') || '').toLowerCase();
         var rowUserId = (rows[i].getAttribute('data-user-id') || '').toLowerCase();
         var rowDesc = (rows[i].getAttribute('data-desc') || '').toLowerCase();
@@ -85,9 +97,11 @@ document.addEventListener('DOMContentLoaded', function(){
         var rowDate = rows[i].getAttribute('data-date') || '';
         var matchQuery = (q === '') || (rowUser.indexOf(q) !== -1) || (rowUserId.indexOf(q) !== -1) || (rowDesc.indexOf(q) !== -1) || (rowDevice.indexOf(q) !== -1);
         var matchCat = (activeCat === 'All') || (rowCat === activeCat);
+        var matchRole = (activeRole === 'All') || (rowRole === activeRole);
+        var matchStatus = (activeStatus === 'All') || (rowStatus === activeStatus);
         var matchFrom = (dateFrom === '') || (rowDate >= dateFrom);
         var matchTo = (dateTo === '') || (rowDate <= dateTo);
-        if (matchCat && matchQuery && matchFrom && matchTo) matched.push(rows[i]);
+        if (matchCat && matchRole && matchStatus && matchQuery && matchFrom && matchTo) matched.push(rows[i]);
       }
       return matched;
     }
@@ -146,6 +160,22 @@ document.addEventListener('DOMContentLoaded', function(){
       currentPage = 1;
       applyFilters();
     });
+
+    if (roleSel) {
+      roleSel.addEventListener('change', function(){
+        activeRole = this.value;
+        currentPage = 1;
+        applyFilters();
+      });
+    }
+
+    if (statusSel) {
+      statusSel.addEventListener('change', function(){
+        activeStatus = this.value;
+        currentPage = 1;
+        applyFilters();
+      });
+    }
 
     if (searchInput) {
       searchInput.addEventListener('input', function(){

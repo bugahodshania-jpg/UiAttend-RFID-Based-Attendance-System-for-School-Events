@@ -14,6 +14,15 @@ if (!isset($_SESSION['auth_user_id'])) {
 $authUserId = (int)$_SESSION['auth_user_id'];
 $sessionRole = $_SESSION['auth_role'] ?? 'User';
 
+// After a provisioned Admin/SuperAdmin finishes account setup, their next sign-in
+// still requires a fresh email OTP before reaching the dashboard.
+$postSetupOtp = userRequiresPostSetupOtp($connect, $authUserId);
+if ($postSetupOtp) {
+    $_SESSION['post_setup_otp_user'] = $authUserId;
+}
+
+if (!$postSetupOtp) {
+
 if (isSetupLinkFlow()) {
     $needs = getAccountSetupNeeds($connect, $authUserId);
     if (empty($needs['otp'])) {
@@ -42,6 +51,8 @@ if (empty($needs['otp'])) {
     exit();
 }
 
+}
+
 $email = isset($_SESSION['setup_otp_email']) ? (string)$_SESSION['setup_otp_email'] : loadAccountSetupEmail($connect, $authUserId);
 
 if (($_SERVER['REQUEST_METHOD']??'GET')==='POST'&&($_POST['action']??'')==='resend') {
@@ -54,16 +65,23 @@ if (($_SERVER['REQUEST_METHOD']??'GET')==='POST'&&($_POST['action']??'')==='rese
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['stage']) && $_POST['stage'] === 'otp') {
     $entered = isset($_POST['otp']) ? trim((string)$_POST['otp']) : '';
     if ($entered === '') {
+        logSystem($connect, $authUserId, (string)($_SESSION['auth_username'] ?? ''), $sessionRole, 'OTP', 'First-login email code verification failed: no code entered.', 'Failed');
         header('Location: ./first_login_otp.php?error=empty');
         exit();
     }
     if (!firstLoginOtpIsValidForUser($authUserId)) {
+        if (function_exists('logExpiredFirstLoginCode')) {
+            logExpiredFirstLoginCode($connect, $authUserId, $sessionRole);
+        }
         header('Location: ./first_login_otp.php?error=expired');
         exit();
     }
     $otpValid=false;
-    if(orgReady($connect)){require_once __DIR__.'/../server/organization_accounts.php';try{$otpValid=orgVerifyOtp($connect,$authUserId,'activation',$entered);}catch(DomainException $e){$otpValid=false;}}
-    else $otpValid=hash_equals((string)$_SESSION['setup_otp'],$entered);
+    if(orgReady($connect)){require_once __DIR__.'/../server/organization_accounts.php';try{$otpValid=orgVerifyOtp($connect,$authUserId,'activation',$entered);}catch(DomainException $e){$otpValid=false;logSystem($connect,$authUserId,(string)($_SESSION['auth_username'] ?? ''),$sessionRole,'OTP','First-login email code verification was rate limited.','Failed');}}
+    else {
+        $otpValid=hash_equals((string)$_SESSION['setup_otp'],$entered);
+        logSystem($connect,$authUserId,(string)($_SESSION['auth_username'] ?? ''),$sessionRole,'OTP',$otpValid?'First-login email code verified.':'First-login email code verification failed.',$otpValid?'Success':'Failed');
+    }
     if (!$otpValid) {
         header('Location: ./first_login_otp.php?error=invalid');
         exit();
@@ -72,7 +90,24 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['stage']) &
         header('Location: ./first_login_otp.php?error=save');
         exit();
     }
-    logActivity($connect, $authUserId, $_SESSION['auth_username'] ?? '', $sessionRole, 'Security', 'Verified email with first-login OTP', 'Success');
+    if ($postSetupOtp) {
+        setPostSetupOtpRequired($connect, $authUserId, false);
+        unset($_SESSION['post_setup_otp_user']);
+        clearFirstLoginOtpSession();
+        $finalRole = (string)($_SESSION['auth_role'] ?? $sessionRole);
+        if ($finalRole === 'SuperAdmin' && function_exists('acquireSuperAdminSession')) {
+            $claim = acquireSuperAdminSession($connect, $authUserId, (string)($_SESSION['auth_username'] ?? ''));
+            if (empty($claim['ok'])) {
+                endAuthSessionAndGoToLogin((($claim['error'] ?? '') === 'sa_busy') ? 'sa_busy' : 'sa_in_use');
+            }
+            $_SESSION['sa_session_token'] = (string)($claim['token'] ?? '');
+            if (function_exists('stretchSuperAdminPhpSession')) {
+                stretchSuperAdminPhpSession();
+            }
+        }
+        header('Location: ' . accountSetupDashboardUrl($finalRole));
+        exit();
+    }
     $needs = getAccountSetupNeeds($connect, $authUserId);
     if (empty($needs['any'])) {
         redirectWhenAccountSetupComplete($connect, $authUserId, $sessionRole);
@@ -102,6 +137,9 @@ if (!$sendOk && $errorCode === '') {
 }
 if ($errorCode === '' && firstLoginOtpExistsForUser($authUserId) && !firstLoginOtpIsValidForUser($authUserId)) {
     $errorCode = 'expired';
+    if (function_exists('logExpiredFirstLoginCode')) {
+        logExpiredFirstLoginCode($connect, $authUserId, $sessionRole);
+    }
 }
 $resent = isset($_GET['resent']);
 $otpExpiresAt = isset($_SESSION['setup_otp_expires']) ? (int)$_SESSION['setup_otp_expires'] : 0;

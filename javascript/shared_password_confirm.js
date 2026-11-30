@@ -6,12 +6,12 @@
   var pendingFormId = null;
 
   var MODAL_CSS = [
-    '.pwd-card { max-width: 400px; text-align: left; }',
+    '.pwd-card { width: 100%; max-width: 440px; padding: 26px 28px 24px; text-align: left; box-sizing: border-box; }',
     '.pwd-card .confirm-icon { display: none; }',
-    '.pwd-card .confirm-title { text-align: left; }',
-    '.pwd-card .confirm-text { text-align: left; }',
-    '.reason-label { display: block; font-size: 0.78rem; font-weight: 600;' +
-      ' color: #475569; margin: 0 0 8px; }',
+    '.pwd-card .confirm-title { text-align: left; margin-bottom: 6px; }',
+    '.pwd-card .confirm-text { text-align: left; margin-bottom: 18px; }',
+    '.reason-label { display: block; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase;' +
+      ' color: #64748b; margin: 0 0 8px; }',
     '.pwd-input { display: block; width: 100%; padding: 11px 14px; border: 1px solid #CBD5E1;' +
       ' border-radius: 2px; font-family: inherit; font-size: 0.86rem; color: #1e293b;' +
       ' background: #fff; box-sizing: border-box; }',
@@ -19,7 +19,7 @@
     '.pwd-input:focus { outline: none; border-color: #2563eb;' +
       ' box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.08); }',
     '.pwd-error { font-size: 0.78rem; color: #dc2626; margin: 8px 0 0; min-height: 1em; }',
-    '.pwd-card .confirm-actions { justify-content: flex-end; margin-top: 20px; }',
+    '.pwd-card .confirm-actions { justify-content: flex-end; margin-top: 22px; }',
     '.pwd-card .password-wrapper { position: relative; }',
     '.pwd-card .password-wrapper .pwd-input { padding-right: 44px; }',
     '.pwd-card .password-wrapper .pwd-toggle { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; border: 0; background: transparent; color: #94a3b8; cursor: pointer; font-size: 0.9rem; }',
@@ -113,6 +113,14 @@
     if (err) err.textContent = '';
     var fd = new FormData();
     fd.append('password', password);
+    var pendingForm = document.getElementById(pendingFormId);
+    var confirmIntent = pendingForm ? (pendingForm.getAttribute('data-password-intent') || '') : '';
+    if (confirmIntent) {
+      var targetFieldName = pendingForm.getAttribute('data-password-target-field') || '';
+      var targetField = targetFieldName ? pendingForm.elements[targetFieldName] : null;
+      fd.append('confirm_intent', confirmIntent);
+      fd.append('confirm_target_id', targetField ? targetField.value : '');
+    }
     fetch('../../server/verify_actor_password.php', { method: 'POST', body: fd })
       .then(function (r) { return r.json(); })
       .then(function (data) {
@@ -122,9 +130,17 @@
         }
         if (data && data.ok) {
           var formId = pendingFormId;
-          closePwdModal();
           var form = document.getElementById(formId);
           if (!form) return;
+          if (confirmIntent) {
+            var proofField = form.querySelector('[data-password-proof]');
+            if (!proofField || !data.proof_token) {
+              if (err) err.textContent = 'Password confirmation could not be completed. Please try again.';
+              return;
+            }
+            proofField.value = data.proof_token;
+          }
+          closePwdModal();
           if (form.getAttribute('data-fetch-submit') === '1') {
             var action = form.getAttribute('action') || window.location.href;
             var method = (form.getAttribute('method') || 'POST').toUpperCase();

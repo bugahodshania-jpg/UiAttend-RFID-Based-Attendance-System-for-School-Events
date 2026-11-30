@@ -1,0 +1,10 @@
+# Block direct access to Super Admin portal module stylesheets.
+# Allow them only when the requesting page is this system.
+<FilesMatch "\.css$">
+	Require all denied
+	<If "%{HTTP_REFERER} =~ m#^http://localhost/UiAttend_system/#">
+		Require all granted
+	</If>
+</FilesMatch>
+
+ErrorDocument 403 http://localhost/UiAttend_system/views/error.html

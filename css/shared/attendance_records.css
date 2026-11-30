@@ -293,6 +293,117 @@
   margin-bottom: 8px;
 }
 
+.btn-live-scan {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #fff;
+  background: linear-gradient(135deg, var(--primary-blue), var(--primary-green));
+  border-radius: 2px;
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.22);
+  transition: all 0.22s ease;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.btn-live-scan:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.3);
+}
+
+.live-scan-modal .schedule-card {
+  max-width: 920px;
+}
+
+.live-scan-modal .schedule-card form {
+  padding: 0;
+}
+
+.live-scan-row {
+  display: flex;
+  align-items: stretch;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.live-scan-row .live-latest {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.live-scan-modal .live-id-panel {
+  width: 280px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding: 8px 14px 10px;
+  border: 1px solid var(--border-light);
+  border-radius: 2px;
+  background: var(--bg-white, #fff);
+}
+
+.live-id-panel .live-field:last-of-type,
+.live-id-panel .live-record-btn {
+  margin-bottom: 0;
+}
+
+@media (max-width: 720px) {
+  .live-scan-row {
+    flex-direction: column;
+  }
+
+  .live-scan-modal .live-id-panel {
+    width: 100%;
+  }
+}
+
+.live-scan-modal .live-id-panel .live-field {
+  margin-bottom: 8px;
+}
+
+.live-scan-modal .live-id-panel .live-field input,
+.live-scan-modal .live-id-panel .live-field select,
+.live-scan-modal .live-id-panel .live-record-btn {
+  height: auto;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.live-scan-modal .live-recent-list {
+  --recent-row-height: 56px;
+  max-height: calc(3 * var(--recent-row-height) + 16px);
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.live-scan-modal .live-recent-list li:not(.live-recent-empty) {
+  height: var(--recent-row-height);
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.live-scan-modal .confirm-actions {
+  margin-top: 16px;
+}
+
+.scanned-uid-modal .records-table {
+  min-width: 0;
+}
+
+.scanned-uid-modal .schedule-card {
+  max-width: 880px;
+}
+
+.scanned-uid-modal .confirm-actions {
+  margin-top: 16px;
+}
+
 .schedule-view-body .view-value {
   display: block;
   margin-top: 4px;
@@ -313,3 +424,10 @@
     width: auto;
   }
 }
+
+.record-delete-card { max-width: 440px; max-height: calc(100vh - 32px); overflow-y: auto; text-align: left; }
+.record-delete-card label[for="record-delete-reason"] { display: block; margin: 12px 0 5px; font-size: 0.82rem; font-weight: 600; }
+.record-delete-card textarea { width: 100%; box-sizing: border-box; }
+.record-delete-card textarea { min-height: 96px; padding: 10px; resize: vertical; border: 1px solid var(--border-light); border-radius: 4px; font: inherit; }
+.record-delete-card .confirm-actions { margin-top: 20px; }
+.records-request-notice { padding: 10px 14px; margin: 0 0 14px; border-radius: 4px; background: #eff6ff; color: #1e3a8a; font-size: 0.82rem; }

@@ -29,7 +29,7 @@
             <label class="records-filter-field records-search-field" for="concern-search">
                 <div class="records-search-wrap">
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                    <input type="search" id="concern-search" placeholder="Search student or event" autocomplete="off" aria-label="Search student or event">
+                    <input type="search" readonly onpointerdown="this.readOnly=false" onkeydown="this.readOnly=false" id="concern-search" placeholder="Search student or event" autocomplete="off" spellcheck="false" autocapitalize="off" aria-label="Search student or event">
                 </div>
             </label>
         </div>

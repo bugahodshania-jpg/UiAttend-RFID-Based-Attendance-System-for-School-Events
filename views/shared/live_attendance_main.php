@@ -9,16 +9,11 @@ if (!function_exists('liveAttendanceEsc')) {
     <div class="dash-card span-8 live-scan-card">
         <div class="dash-card-head">
             <div>
-                <h3>Recently scanned</h3>
-                <p>The latest student attendance captured from a scan or school ID.</p>
+                <h3>Latest attendance</h3>
+                <p>The latest student attendance recorded from a student ID.</p>
             </div>
             <span class="live-pulse" aria-hidden="true"><span></span> Live</span>
         </div>
-
-        <label class="live-scan-input-wrap" for="live-rfid-scan">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M7 8h10M7 12h6"></path></svg>
-            <input type="text" id="live-rfid-scan" autocomplete="off" spellcheck="false" placeholder="Waiting for RFID scan…" aria-label="Scan RFID UID">
-        </label>
 
         <div class="live-latest" id="live-latest">
             <div class="live-latest-empty" id="live-latest-empty">
@@ -29,8 +24,8 @@ if (!function_exists('liveAttendanceEsc')) {
                         <path d="M7.76 16.24a6 6 0 0 1 0-8.49"></path>
                     </svg>
                 </div>
-                <h4>Waiting for a scan</h4>
-                <p>Scan a student RFID card or record a school ID to see the latest attendance here.</p>
+                <h4>Waiting for a student ID</h4>
+                <p>Enter a student ID to record attendance and see it here.</p>
             </div>
 
             <div class="live-latest-body" id="live-latest-body" hidden>
@@ -85,8 +80,8 @@ if (!function_exists('liveAttendanceEsc')) {
     <div class="dash-card span-4 live-manual-card">
         <div class="dash-card-head">
             <div>
-                <h3>Manual school ID</h3>
-                <p>Enter a school ID to look up the student and record attendance, RFID, and event details.</p>
+                <h3>Student ID</h3>
+                <p>Enter a student ID to look up the student and record attendance.</p>
             </div>
         </div>
 
@@ -107,18 +102,14 @@ if (!function_exists('liveAttendanceEsc')) {
             </label>
 
             <label class="live-field" for="live-school-id">
-                <span>School ID</span>
-                <input type="text" id="live-school-id" name="school_id" maxlength="9" placeholder="e.g. 2026-0003" aria-label="School ID">
+                <span>Student ID</span>
+                <input type="text" id="live-school-id" name="school_id" maxlength="9" placeholder="e.g. 2026-0003" aria-label="Student ID" autocomplete="off">
             </label>
 
             <div class="live-preview" id="live-preview" hidden>
                 <div class="live-preview-row">
                     <span>Name</span>
                     <strong id="preview-name">—</strong>
-                </div>
-                <div class="live-preview-row">
-                    <span>RFID UID</span>
-                    <strong id="preview-rfid">—</strong>
                 </div>
                 <div class="live-preview-row">
                     <span>College</span>

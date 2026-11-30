@@ -625,10 +625,16 @@ img { max-width: 100%; display: block; }
 
 .dash-card-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
   margin-bottom: 18px;
+}
+
+.dash-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 
 .dash-card-head h3 {
@@ -649,7 +655,9 @@ img { max-width: 100%; display: block; }
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 18px;
+  height: 35px;
+  padding: 0 18px;
+  box-sizing: border-box;
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--primary-blue);
@@ -1039,11 +1047,13 @@ img { max-width: 100%; display: block; }
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  height: 35px;
+  padding: 0 12px;
+  box-sizing: border-box;
   margin-left: auto;
   background: var(--bg-white);
   border: 1px solid var(--border-light);
   border-radius: 2px;
-  padding: 6px 12px;
   min-width: 200px;
   box-shadow: var(--shadow-sm);
   transition: all 0.18s ease;
@@ -1236,6 +1246,22 @@ img { max-width: 100%; display: block; }
 
   .topbar-date {
     display: none;
+  }
+
+  .dash-card-head {
+    flex-wrap: wrap;
+  }
+
+  .dash-card-actions {
+    order: 3;
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .dash-card-actions .user-search {
+    flex: 1;
   }
 
   .date-range-filter,

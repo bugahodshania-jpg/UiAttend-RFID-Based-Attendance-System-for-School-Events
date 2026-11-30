@@ -12,8 +12,6 @@ if (($_SESSION['auth_role'] ?? '') !== 'Admin') {
     header('Location: ../User/UserDashboard.php');
     exit();
 }
-header('Location: AdminDashboard.php');
-exit();
 $userId = (int)$_SESSION['auth_user_id'];
 $authRole = $_SESSION['auth_role'];
 $roleMap = ['SuperAdmin' => 'Super Admin', 'Admin' => 'Admin', 'User' => 'Student', 'Student' => 'Student'];
@@ -62,7 +60,7 @@ if ((isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST')
         }
         $actorName = $_SESSION['auth_username'] ?? '';
         $actorRole = $_SESSION['auth_role'] ?? 'Admin';
-        logActivity($connect, $userId, $actorName, $actorRole, 'System', ($okReq ? 'Requested deletion of login log entry #' . $logId . ($logUser !== '' ? ' (@' . $logUser . ')' : '') : 'Failed to request deletion of login log entry #' . $logId), $okReq ? 'Success' : 'Failed');
+        logSystem($connect, $userId, $actorName, $actorRole, 'System', ($okReq ? 'Requested deletion of login log entry #' . $logId . ($logUser !== '' ? ' (@' . $logUser . ')' : '') : 'Failed to request deletion of login log entry #' . $logId), $okReq ? 'Success' : 'Failed');
         header('Location: LoginLogs.php?requested=' . ($okReq ? 'success' : 'error'));
         exit();
     }
@@ -96,15 +94,20 @@ if ($connect) {
         mysqli_stmt_close($stmt);
     }
 
+    /* Admin sees only logs from Admin and User (Student) accounts (Super Admin activity is excluded).
+       login_logs has no role column, so the account role is resolved from the users table. */
+    $logBaseFilter = "u.role IN ('Admin', 'User', 'Student')";
+    $loginLogsFrom = "login_logs ll JOIN users u ON u.id = ll.user_id";
+    $logoutLogsFrom = "activity_logs al JOIN users u ON u.id = al.user_id";
     $countSql = "SELECT
-                    ((SELECT COUNT(*) FROM login_logs) + (SELECT COUNT(*) FROM activity_logs WHERE activity_type = 'Logout')) AS total,
-                    (SELECT COUNT(*) FROM login_logs) AS login,
-                    (SELECT COUNT(*) FROM activity_logs WHERE activity_type = 'Logout') AS logout,
-                    ((SELECT COUNT(*) FROM login_logs WHERE login_status = 'Success') + (SELECT COUNT(*) FROM activity_logs WHERE activity_type = 'Logout' AND IFNULL(activity_status, 'Success') = 'Success')) AS success,
-                    ((SELECT COUNT(*) FROM login_logs WHERE login_status = 'Failed') + (SELECT COUNT(*) FROM activity_logs WHERE activity_type = 'Logout' AND activity_status = 'Failed')) AS failed,
-                    (SELECT COUNT(*) FROM login_logs WHERE login_status = 'Locked') AS locked,
-                    (SELECT COUNT(*) FROM login_logs WHERE login_status = 'Blocked') AS blocked,
-                    (SELECT COUNT(*) FROM login_logs WHERE login_status = 'Rejected') AS rejected";
+                    ((SELECT COUNT(*) FROM $loginLogsFrom WHERE $logBaseFilter) + (SELECT COUNT(*) FROM $logoutLogsFrom WHERE al.activity_type = 'Logout' AND $logBaseFilter)) AS total,
+                    (SELECT COUNT(*) FROM $loginLogsFrom WHERE $logBaseFilter) AS login,
+                    (SELECT COUNT(*) FROM $logoutLogsFrom WHERE al.activity_type = 'Logout' AND $logBaseFilter) AS logout,
+                    ((SELECT COUNT(*) FROM $loginLogsFrom WHERE ll.login_status = 'Success' AND $logBaseFilter) + (SELECT COUNT(*) FROM $logoutLogsFrom WHERE al.activity_type = 'Logout' AND IFNULL(al.activity_status, 'Success') = 'Success' AND $logBaseFilter)) AS success,
+                    ((SELECT COUNT(*) FROM $loginLogsFrom WHERE ll.login_status = 'Failed' AND $logBaseFilter) + (SELECT COUNT(*) FROM $logoutLogsFrom WHERE al.activity_type = 'Logout' AND al.activity_status = 'Failed' AND $logBaseFilter)) AS failed,
+                    (SELECT COUNT(*) FROM $loginLogsFrom WHERE ll.login_status = 'Locked' AND $logBaseFilter) AS locked,
+                    (SELECT COUNT(*) FROM $loginLogsFrom WHERE ll.login_status = 'Blocked' AND $logBaseFilter) AS blocked,
+                    (SELECT COUNT(*) FROM $loginLogsFrom WHERE ll.login_status = 'Rejected' AND $logBaseFilter) AS rejected";
     $q = mysqli_query($connect, $countSql);
     if ($q && $r = mysqli_fetch_assoc($q)) {
         $stats['total']    = (int)$r['total'];
@@ -119,17 +122,18 @@ if ($connect) {
 
     $res = mysqli_query($connect, "SELECT *
                                    FROM (
-                                       SELECT ll.id, 'login' AS log_source, ll.user_id, ll.username, ll.login_status, ll.login_time, ll.ip_address, ll.device, ll.browser, ll.os,
+                                       SELECT ll.id, 'login' AS log_source, ll.user_id, ll.username, u.role AS role, ll.login_status, ll.login_time, ll.ip_address, ll.device, ll.browser, ll.os,
                                               u.user_id AS public_user_id, u.first_name, u.last_name
                                        FROM login_logs ll
                                        LEFT JOIN users u ON u.id = ll.user_id
                                        UNION ALL
-                                       SELECT al.id, 'logout' AS log_source, al.user_id, al.username, IFNULL(NULLIF(al.activity_status, ''), 'Success') AS login_status, al.activity_time AS login_time, al.ip_address, al.device, al.browser, al.os,
+                                       SELECT al.id, 'logout' AS log_source, al.user_id, al.username, u.role AS role, IFNULL(NULLIF(al.activity_status, ''), 'Success') AS login_status, al.activity_time AS login_time, al.ip_address, al.device, al.browser, al.os,
                                               u.user_id AS public_user_id, u.first_name, u.last_name
                                        FROM activity_logs al
                                        LEFT JOIN users u ON u.id = al.user_id
                                        WHERE al.activity_type = 'Logout'
                                    ) AS combined_logs
+                                   WHERE role IN ('Admin', 'User', 'Student')
                                    ORDER BY login_time DESC, id DESC
                                    LIMIT 300");
     if ($res) {
@@ -193,7 +197,7 @@ function ipDisplay($ip) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login Logs | UiAttend</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../../css/Admin/LoginLogs.css?v=1.9">
+    <link rel="stylesheet" href="../../css/Admin/LoginLogs.css?v=2.4">
     <link rel="stylesheet" href="../../css/shared/row-menu.css?v=1.0">
 </head>
 
@@ -212,62 +216,7 @@ function ipDisplay($ip) {
         </div>
 
         <nav class="sidebar-nav">
-            <span class="sidebar-label">Main</span>
-            <a href="AdminDashboard.php" class="side-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3" y="3" width="7" height="7"></rect>
-                    <rect x="14" y="3" width="7" height="7"></rect>
-                    <rect x="14" y="14" width="7" height="7"></rect>
-                    <rect x="3" y="14" width="7" height="7"></rect>
-                </svg>
-                Dashboard
-            </a>
-
-            <span class="sidebar-label sidebar-label-group">Management</span>
-            <a href="Users_management.php" class="side-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="9" cy="7" r="4"></circle>
-                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-                    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-                </svg>
-                Users Management
-            </a>
-            <a href="RegistrationApproval.php" class="side-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="9" cy="7" r="4"></circle>
-                    <polyline points="16 11 18 13 22 9"></polyline>
-                </svg>
-                Pending Registration
-                <?php if ($pendingApprovals > 0): ?><span class="side-badge"><?php echo $pendingApprovals; ?></span><?php endif; ?>
-            </a>
-            <a href="MyDeleteRequest.php" class="side-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="3 6 5 6 21 6"></polyline>
-                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                </svg>
-                My Delete Request
-                <?php if ($myDeletePending > 0): ?><span class="side-badge badge-red"><?php echo $myDeletePending; ?></span><?php endif; ?>
-            </a>
-
-            <?php include __DIR__ . '/../shared/attendance_nav.php'; ?>
-
-            <span class="sidebar-label sidebar-label-group">System</span>
-            <a href="LoginLogs.php" class="side-item active">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
-                    <polyline points="10 17 15 12 10 7"></polyline>
-                    <line x1="15" y1="12" x2="3" y2="12"></line>
-                </svg>
-                Login Logs
-            </a>
-            <a href="ActivityLogs.php" class="side-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-                </svg>
-                Activity Logs
-            </a>
+            <?php include __DIR__ . '/_sidebar_nav.php'; ?>
         </nav>
 
         <div class="sidebar-footer">
@@ -387,10 +336,16 @@ function ipDisplay($ip) {
                             <h3>All Sign-in and Logout Transactions</h3>
                             <p>Recent login and logout activity across the platform (latest 300 records shown).</p>
                         </div>
-                        <button type="button" class="btn-export">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                            Export
-                        </button>
+                        <div class="dash-card-actions">
+                            <div class="user-search">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                                <input type="search" readonly onpointerdown="this.readOnly=false" onkeydown="this.readOnly=false" id="log-search" placeholder="Search username, user ID or IP" autocomplete="off" spellcheck="false" autocapitalize="off">
+                            </div>
+                            <button type="button" class="btn-export">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                                Export
+                            </button>
+                        </div>
                     </div>
 
                     <div class="users-toolbar">
@@ -400,6 +355,14 @@ function ipDisplay($ip) {
                                 <option value="All" selected>All Types (<?php echo $stats['total']; ?>)</option>
                                 <option value="Login">Login (<?php echo $stats['login']; ?>)</option>
                                 <option value="Logout">Logout (<?php echo $stats['logout']; ?>)</option>
+                            </select>
+                        </div>
+                        <div class="filter-select-wrap">
+                            <svg class="filter-select-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+                            <select id="login-role-filter" class="filter-select" aria-label="Filter logs by role">
+                                <option value="All" selected>All Roles</option>
+                                <option value="Admin">Admin</option>
+                                <option value="Student">Student</option>
                             </select>
                         </div>
                         <div class="filter-select-wrap">
@@ -424,10 +387,6 @@ function ipDisplay($ip) {
                             </button>
                         </div>
 
-                        <div class="user-search">
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                            <input type="text" id="log-search" placeholder="Search username, user ID or IP" autocomplete="off">
-                        </div>
                     </div>
 
                     <div class="table-wrap">
@@ -455,6 +414,7 @@ function ipDisplay($ip) {
                                         <?php $logType = logTypeLabel($log); ?>
                                         <tr data-type="<?php echo htmlspecialchars($logType); ?>"
                                             data-status="<?php echo htmlspecialchars($log['login_status']); ?>"
+                                            data-role="<?php echo htmlspecialchars(in_array($log['role'] ?? '', ['User', 'Student'], true) ? 'Student' : (string)($log['role'] ?? '')); ?>"
                                             data-user="<?php echo htmlspecialchars(strtolower($log['username'] ?? '')); ?>"
                                             data-user-id="<?php echo htmlspecialchars(strtolower($log['public_user_id'] ?? '')); ?>"
                                             data-date="<?php echo htmlspecialchars(date('Y-m-d', strtotime($log['login_time']))); ?>"
@@ -466,6 +426,7 @@ function ipDisplay($ip) {
                                                     <div class="user-meta">
                                                         <span class="user-name"><?php echo htmlspecialchars(logDisplayName($log)); ?></span>
                                                         <span class="user-username">@<?php echo htmlspecialchars($log['username'] ?? 'unknown'); ?></span>
+                                                        <span class="user-role"><?php echo htmlspecialchars(in_array($log['role'] ?? '', ['User', 'Student'], true) ? 'Student' : (string)($log['role'] ?? 'Unknown')); ?></span>
                                                     </div>
                                                 </div>
                                             </td>
@@ -496,6 +457,7 @@ function ipDisplay($ip) {
         </footer>
     </div>
 
-    <script src="../../javascript/Admin/LoginLogs.js?v=1.8"></script>
+    <script src="../../javascript/shared/table_export.js?v=1"></script>
+    <script src="../../javascript/Admin/LoginLogs.js?v=2.0"></script>
 </body>
 </html>

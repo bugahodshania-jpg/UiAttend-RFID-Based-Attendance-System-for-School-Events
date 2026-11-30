@@ -45,7 +45,6 @@ $weekData = [];
 $recentRows = [];
 $activityDays = [];
 $isOrganizationAdmin = false;
-$orgScopeLabel = '';
 
 if ($connect) {
     $sql = "SELECT first_name, last_name, username, email FROM users WHERE id = ? LIMIT 1";
@@ -65,7 +64,6 @@ if ($connect) {
 
     $orgAdminScope = function_exists('attendanceAdminScopeForSession') ? attendanceAdminScopeForSession($connect) : null;
     $isOrganizationAdmin = (bool)$orgAdminScope;
-    $orgScopeLabel = $isOrganizationAdmin ? attendanceAdminScopeLabel($orgAdminScope) : '';
     $studentScopeSql = $isOrganizationAdmin ? attendanceAdminStudentScopeSql($connect, 'u', 's') : '';
 
     if ($isOrganizationAdmin) {
@@ -154,10 +152,10 @@ if ($connect) {
             }
         }
     } else {
-        $q = @mysqli_query($connect, "SELECT username, role, activity_type, description, activity_status, activity_time FROM activity_logs ORDER BY id DESC LIMIT 6");
+        $q = @mysqli_query($connect, "SELECT username, role, activity_type, description, activity_status, activity_time FROM activity_logs WHERE activity_type <> 'System' ORDER BY id DESC LIMIT 6");
         if ($q) {
             while ($r = mysqli_fetch_assoc($q)) {
-                $atype = $r['activity_type'] ?? 'System';
+                $atype = $r['activity_type'] ?? 'Account';
                 $astatus = $r['activity_status'] ?? 'Failed';
                 $recentRows[] = [
                     'time' => date('M j, g:i A', strtotime($r['activity_time'])),
@@ -191,7 +189,7 @@ if ($connect) {
         if ($qDays) {
             while ($r = mysqli_fetch_assoc($qDays)) { $activityDays[(int)$r['d']] = true; }
         }
-        $qDays = @mysqli_query($connect, "SELECT DAY(activity_time) AS d FROM activity_logs WHERE YEAR(activity_time) = YEAR(CURDATE()) AND MONTH(activity_time) = MONTH(CURDATE())");
+        $qDays = @mysqli_query($connect, "SELECT DAY(activity_time) AS d FROM activity_logs WHERE activity_type <> 'System' AND YEAR(activity_time) = YEAR(CURDATE()) AND MONTH(activity_time) = MONTH(CURDATE())");
         if ($qDays) {
             while ($r = mysqli_fetch_assoc($qDays)) { $activityDays[(int)$r['d']] = true; }
         }
@@ -315,58 +313,7 @@ function actStatusClass($s) {
         </div>
 
         <nav class="sidebar-nav">
-            <span class="sidebar-label">Main</span>
-            <a href="AdminDashboard.php" class="side-item active">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3" y="3" width="7" height="7"></rect>
-                    <rect x="14" y="3" width="7" height="7"></rect>
-                    <rect x="14" y="14" width="7" height="7"></rect>
-                    <rect x="3" y="14" width="7" height="7"></rect>
-                </svg>
-                Dashboard
-            </a>
-
-            <span class="sidebar-label sidebar-label-group">Management</span>
-            <a href="Users_management.php" class="side-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="9" cy="7" r="4"></circle>
-                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-                    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-                </svg>
-                Users Management
-            </a>
-            <?php if (!$isOrganizationAdmin): ?>
-            <a href="RegistrationApproval.php" class="side-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="9" cy="7" r="4"></circle>
-                    <polyline points="16 11 18 13 22 9"></polyline>
-                </svg>
-                Pending Registration
-                <?php if ($stats['pending'] > 0): ?>
-                    <span class="side-badge"><?php echo $stats['pending']; ?></span>
-                <?php endif; ?>
-            </a>
-            <?php endif; ?>
-            <a href="MyDeleteRequest.php" class="side-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="3 6 5 6 21 6"></polyline>
-                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                </svg>
-                My Delete Request
-                <?php if ($myDeletePending > 0): ?><span class="side-badge badge-red"><?php echo $myDeletePending; ?></span><?php endif; ?>
-            </a>
-
-            <?php include __DIR__ . '/../shared/attendance_nav.php'; ?>
-
-            <span class="sidebar-label sidebar-label-group">System</span>
-            <a href="ActivityLogs.php" class="side-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-                </svg>
-                Activity Logs
-            </a>
+            <?php include __DIR__ . '/_sidebar_nav.php'; ?>
         </nav>
 
         <div class="sidebar-footer">
@@ -453,13 +400,13 @@ function actStatusClass($s) {
             <!-- Welcome -->
             <section class="welcome-section">
                 <div class="welcome-left">
-                    <span class="welcome-badge"><?php echo $isOrganizationAdmin ? 'YOUR SCOPE' : 'SYSTEM OVERVIEW'; ?></span>
+                    <span class="welcome-badge"><?php echo $isOrganizationAdmin ? 'ATTENDANCE OVERVIEW' : 'SYSTEM OVERVIEW'; ?></span>
                     <h2 class="welcome-heading">
                         Welcome back, <span class="gradient-text"><?php echo $displayName; ?>!</span>
                     </h2>
                     <p class="welcome-subtitle">
                         <?php echo $isOrganizationAdmin
-                            ? 'You manage ' . htmlspecialchars($orgScopeLabel) . '. Student lists, records, and requests stay inside this range.'
+                            ? 'You manage student accounts and attendance records.'
                             : 'You have full system control. Monitor users, manage roles and oversee platform activity.'; ?>
                     </p>
                 </div>
@@ -478,7 +425,7 @@ function actStatusClass($s) {
                     </div>
                     <div class="stat-info">
                         <span class="stat-value"><?php echo $stats['total_users']; ?></span>
-                        <span class="stat-label"><?php echo $isOrganizationAdmin ? 'Students in scope' : 'Total Users'; ?></span>
+                        <span class="stat-label"><?php echo $isOrganizationAdmin ? 'Students' : 'Total Users'; ?></span>
                     </div>
                 </div>
                 <div class="stat-card">
@@ -526,7 +473,7 @@ function actStatusClass($s) {
                     <div class="dash-card-head">
                         <div>
                             <h3>Weekly Attendance</h3>
-                            <p><?php echo $isOrganizationAdmin ? 'Attendance records in your scope for the last 7 days, scaled to the busiest day.' : 'Attendance records per day for the last 7 days, scaled to the busiest day.'; ?></p>
+                            <p>Attendance records per day for the last 7 days, scaled to the busiest day.</p>
                         </div>
                         <div class="chart-donut" title="<?php echo $donutPct; ?>% of this week's attendance records are On Time">
                             <svg viewBox="0 0 64 64">
@@ -598,7 +545,7 @@ function actStatusClass($s) {
                     <div class="dash-card-head">
                         <div>
                             <h3><?php echo date('F Y'); ?></h3>
-                            <p><?php echo $isOrganizationAdmin ? 'Activity inside your scope this month.' : 'System overview this month.'; ?></p>
+                            <p><?php echo $isOrganizationAdmin ? 'Attendance activity this month.' : 'System overview this month.'; ?></p>
                         </div>
                     </div>
                     <div class="calendar">
@@ -634,7 +581,7 @@ function actStatusClass($s) {
                     <div class="dash-card-head">
                         <div>
                             <h3><?php echo $isOrganizationAdmin ? 'Recent attendance' : 'Recent Activity'; ?></h3>
-                            <p><?php echo $isOrganizationAdmin ? 'Latest records for students in your scope.' : 'Latest events recorded on the platform.'; ?></p>
+                            <p><?php echo $isOrganizationAdmin ? 'Latest attendance records.' : 'Latest events recorded on the platform.'; ?></p>
                         </div>
                         <a href="<?php echo $isOrganizationAdmin ? 'Attendance_records.php' : 'ActivityLogs.php'; ?>" class="dash-link">View all &rarr;</a>
                     </div>
@@ -690,7 +637,7 @@ function actStatusClass($s) {
                             </div>
                             <div class="action-content">
                                 <h4>Users Management</h4>
-                                <p><?php echo $isOrganizationAdmin ? 'Students in your scope. Deletion is a request.' : 'Create, edit and remove user accounts.'; ?></p>
+                                <p><?php echo $isOrganizationAdmin ? 'All students. Deletion is a request.' : 'Create, edit and remove user accounts.'; ?></p>
                             </div>
                             <?php if ($canManageUsers): ?>
                                 <span class="action-arrow">&rarr;</span>
@@ -699,17 +646,17 @@ function actStatusClass($s) {
                             <?php endif; ?>
                         </<?php echo $canManageUsers ? 'a' : 'div'; ?>>
                         <?php if (!$isOrganizationAdmin): ?>
-                        <<?php echo $canApproveRegistration ? 'a href="RegistrationApproval.php"' : 'div aria-disabled="true"'; ?> class="action-card <?php echo $canApproveRegistration ? '' : 'is-locked'; ?>" title="<?php echo $canApproveRegistration ? 'Open registration approval' : 'Blocked: registration approval privilege required'; ?>">
+                        <<?php echo $canApproveRegistration ? 'a href="RegistrationApproval.php"' : 'div aria-disabled="true"'; ?> class="action-card <?php echo $canApproveRegistration ? '' : 'is-locked'; ?>" title="<?php echo $canApproveRegistration ? 'Open student pending registration' : 'Blocked: registration approval privilege required'; ?>">
                             <div class="action-icon icon-green">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
-                                    <circle cx="9" cy="7" r="4"></circle>
-                                    <polyline points="16 11 18 13 22 9"></polyline>
+                                    <path d="m2 10 10-5 10 5-10 5-10-5z"></path>
+                                    <path d="M6 12.5V17c0 2 12 2 12 0v-4.5"></path>
+                                    <path d="M22 10v6"></path>
                                 </svg>
                             </div>
                             <div class="action-content">
-                                <h4>Registration Approval</h4>
-                                <p>Review and approve pending registrations.</p>
+                                <h4>Student Pending Registration</h4>
+                                <p>Review and approve student registration requests.</p>
                             </div>
                             <?php if ($canApproveRegistration): ?>
                                 <span class="action-arrow">&rarr;</span>

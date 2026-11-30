@@ -1,5 +1,6 @@
 <?php
 include '../server/db.php';
+require_once __DIR__ . '/../server/recovery_access.php';
 if (session_status() === PHP_SESSION_NONE) { session_start(); }
 
 // Prevent cache so back/forward doesn't restore a stale editable form.
@@ -27,6 +28,16 @@ if (!isset($_SESSION['pw_reset_user_id'])) {
 
 $user_id = (int)$_SESSION['pw_reset_user_id'];
 
+// Recovery may have started before the account was blocked or lost approval.
+$accessError = passwordRecoveryAccessErrorForUser($connect, $user_id);
+if ($accessError !== '') {
+    unset($_SESSION['pw_reset_user_id'], $_SESSION['recover_email'], $_SESSION['recover_username'],
+        $_SESSION['recover_idnum'], $_SESSION['recover_user_id'], $_SESSION['recover_otp'],
+        $_SESSION['recover_otp_expires'], $_SESSION['recover_otp_user_id']);
+    header('Location: ./recover.php?error=' . $accessError);
+    exit();
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $pass = isset($_POST['pass']) ? (string)$_POST['pass'] : '';
     $repass = isset($_POST['repass']) ? (string)$_POST['repass'] : '';
@@ -47,11 +58,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $hash = password_hash($pass, PASSWORD_DEFAULT);
-    $sql = "UPDATE users SET password_hash = ? WHERE id = ?";
+    $sql = "UPDATE users SET password_hash = ? WHERE id = ? AND IFNULL(is_blocked, 0) = 0 AND COALESCE(NULLIF(approval_status, ''), 'Approved') = 'Approved'";
     $stmt = mysqli_prepare($connect, $sql);
     mysqli_stmt_bind_param($stmt, 'si', $hash, $user_id);
-    $ok = mysqli_stmt_execute($stmt);
+    $ok = mysqli_stmt_execute($stmt) && mysqli_stmt_affected_rows($stmt) > 0;
     mysqli_stmt_close($stmt);
+
+    if (!$ok) {
+        $accessError = passwordRecoveryAccessErrorForUser($connect, $user_id);
+        if ($accessError !== '') {
+            unset($_SESSION['pw_reset_user_id'], $_SESSION['recover_email'], $_SESSION['recover_username'],
+                $_SESSION['recover_idnum'], $_SESSION['recover_user_id'], $_SESSION['recover_otp'],
+                $_SESSION['recover_otp_expires'], $_SESSION['recover_otp_user_id']);
+            header('Location: ./recover.php?error=' . $accessError);
+            exit();
+        }
+    }
 
     if ($ok) {
         $rUser = null;

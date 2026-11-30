@@ -46,8 +46,8 @@ if ($postAction === 'review_concern') {
         $authRole ?? ''
     );
     if (!empty($result['ok'])) {
-        if (function_exists('logActivity')) {
-            logActivity(
+        if (function_exists('logSystem')) {
+            logSystem(
                 $connect,
                 (int)($userId ?? 0),
                 $authUsername ?? '',
@@ -89,9 +89,7 @@ $attendancePageTitle = 'Attendance Concerns | UiAttend';
 $attendanceTopbar = 'Concerns';
 $attendanceBadge = 'ATTENDANCE';
 $attendanceHeadingHtml = 'Attendance <span class="gradient-text">Concerns</span>';
-$attendanceSubtitle = $orgAdminScope
-    ? 'Concerns from students in ' . attendanceAdminScopeLabel($orgAdminScope) . '.'
-    : 'Review student concerns about attendance records, correct data, and reply.';
+$attendanceSubtitle = 'Review student concerns about attendance records, correct data, and reply.';
 $attendanceCustomMain = __DIR__ . '/attendance_concerns_main.php';
 $attendanceCustomFooter = __DIR__ . '/attendance_concerns_modal.php';
 $attendanceExtraCss = [

@@ -57,7 +57,9 @@ function uaOs($ua) {
 }
 
 function logLoginAttempt($connect, $userId, $username, $status, $reason = '') {
-    if (!$connect) return;
+    // Keep unsuccessful sign-ins out of Login Logs and Activity Logs.
+    // The separate user_sessions counters still enforce temporary lockouts.
+    if (!$connect || $status !== 'Success') return;
     $userAgent = isset($_SERVER['HTTP_USER_AGENT']) ? (string)$_SERVER['HTTP_USER_AGENT'] : '';
     $ip        = isset($_SERVER['REMOTE_ADDR']) ? (string)$_SERVER['REMOTE_ADDR'] : '';
     if ($ip === '::1') { $ip = '127.0.0.1'; }
@@ -78,7 +80,9 @@ function logLoginAttempt($connect, $userId, $username, $status, $reason = '') {
 }
 /* ---- End login logging helpers ---- */
 
-// If already authenticated, send to dashboard based on role
+$existingSuperAdminSession = false;
+// Keep the sign-in page visible when a Super Admin is already signed in here,
+// so an attempt to switch accounts explains why it cannot proceed.
 if (isset($_SESSION['auth_user_id'])) {
     if (!empty($_SESSION['setup_link_flow'])) {
         $setupUserId = (int)$_SESSION['auth_user_id'];
@@ -100,6 +104,11 @@ if (isset($_SESSION['auth_user_id'])) {
         }
         exit();
     }
+    if ($connect && userRequiresPostSetupOtp($connect, (int)$_SESSION['auth_user_id'])) {
+        $_SESSION['post_setup_otp_user'] = (int)$_SESSION['auth_user_id'];
+        header('Location: ./first_login_otp.php');
+        exit();
+    }
     $sessionRole = $_SESSION['auth_role'] ?? 'User';
     if ($sessionRole === 'SuperAdmin') {
         $saUserId = (int)$_SESSION['auth_user_id'];
@@ -109,17 +118,14 @@ if (isset($_SESSION['auth_user_id'])) {
                 $saUserId,
                 (string)($_SESSION['sa_session_token'] ?? '')
             );
-        if (!$held && $connect && function_exists('adoptSuperAdminSessionIfOwner')) {
-            $held = adoptSuperAdminSessionIfOwner($connect, $saUserId);
-        }
         if ($held) {
-            header('Location: ./SuperAdmin/SuperAdminDashboard.php');
-            exit();
-        }
-        if (function_exists('clearPhpAuthSession')) {
-            clearPhpAuthSession();
+            $existingSuperAdminSession = true;
         } else {
-            unset($_SESSION['auth_user_id'], $_SESSION['auth_username'], $_SESSION['auth_role'], $_SESSION['sa_session_token']);
+            if (function_exists('clearPhpAuthSession')) {
+                clearPhpAuthSession();
+            } else {
+                unset($_SESSION['auth_user_id'], $_SESSION['auth_username'], $_SESSION['auth_role'], $_SESSION['sa_session_token']);
+            }
         }
         // Stale browser login is not a 1-hour timeout. Show the sign-in form.
     } elseif ($sessionRole === 'Admin') {
@@ -166,13 +172,13 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST' && isset($_SESSION['lock_user_id']) &&
     unset($_SESSION['lock_user_id'], $_SESSION['lock_username']);
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['request_setup'])) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$existingSuperAdminSession && isset($_POST['request_setup'])) {
     requestAccountSetupLinkByEmail($connect, (string)($_POST['setup_email'] ?? ''));
     header('Location: ./login.php?setup=sent');
     exit();
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$existingSuperAdminSession) {
     $login = isset($_POST['login']) ? trim($_POST['login']) : (isset($_POST['username']) ? trim($_POST['username']) : '');
     $password = isset($_POST['password']) ? (string)$_POST['password'] : '';
     if ($login === '' || $password === '') {
@@ -190,12 +196,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     mysqli_stmt_close($stmtUser);
 
     if (!$user) {
-        logLoginAttempt($connect, null, $login, 'Failed');
         header('Location: ./login.php?error=user');
         exit();
     }
     if (!$user['is_active']) {
-        logLoginAttempt($connect, (int)$user['id'], $user['username'], 'Failed');
         header('Location: ./login.php?error=inactive');
         exit();
     }
@@ -204,12 +208,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     // accounts get the correct message instead of "blocked")
     $approvalStatus = ($user['approval_status'] ?? 'Approved') ?: 'Approved';
     if ($approvalStatus === 'Pending') {
-        logLoginAttempt($connect, (int)$user['id'], $user['username'], 'Failed');
         header('Location: ./login.php?error=pending');
         exit();
     }
     if ($approvalStatus === 'Rejected') {
-        logLoginAttempt($connect, (int)$user['id'], $user['username'], 'Rejected');
         header('Location: ./login.php?error=rejected');
         exit();
     }
@@ -217,7 +219,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $isBlockedAccount = isset($user['is_blocked']) && (int)$user['is_blocked'] === 1;
 
     if ($isBlockedAccount) {
-        logLoginAttempt($connect, (int)$user['id'], $user['username'], 'Blocked');
         if (($user['role'] ?? '') === 'SuperAdmin') {
             notifyBlockedSuperAdminLogin(
                 $connect,
@@ -234,7 +235,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $userId = (int)$user['id'];
 
     if (userNeedsSetupLinkToLogin($connect, $userId)) {
-        logLoginAttempt($connect, $userId, $user['username'], 'Failed', 'pending account setup');
         header('Location: ./login.php?error=setup_pending&u=' . urlencode($user['username']));
         exit();
     }
@@ -271,7 +271,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $nowTs = $nowRow ? strtotime($nowRow['now_ts']) : time();
     $lockedUntilTs = isset($sess['locked_until']) && $sess['locked_until'] ? strtotime($sess['locked_until']) : 0;
     if ($lockedUntilTs && $nowTs < $lockedUntilTs) {
-        logLoginAttempt($connect, $userId, $user['username'], 'Locked');
+        if (function_exists('logSystem')) {
+            logSystem($connect, $userId, (string)$user['username'], (string)($user['role'] ?? ''), 'Session', 'Sign-in denied while the account lock was active.', 'Failed');
+        }
         $remain = $lockedUntilTs - $nowTs;
         $u = urlencode($login);
         // Remember which account is locked to keep countdown across navigation
@@ -287,7 +289,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stage = isset($sess['lock_stage']) ? (int)$sess['lock_stage'] : 0;
 
         if ($failed >= 3) {
-            logLoginAttempt($connect, $userId, $user['username'], 'Locked', 'incorrect password (' . $failed . ' attempts)');
             // Determine lock duration based on stage
             $idx = $stage < 2 ? $stage : 2;
             $seconds = $LOCK_SEQUENCE[$idx];
@@ -302,6 +303,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             mysqli_stmt_bind_param($stmtUpd, 'iii', $seconds, $newStage, $userId);
             mysqli_stmt_execute($stmtUpd);
             mysqli_stmt_close($stmtUpd);
+            if (function_exists('logSystem')) {
+                logSystem($connect, $userId, (string)$user['username'], (string)($user['role'] ?? ''), 'Session', 'Lock timer started for ' . (int)$seconds . ' seconds after repeated failed sign-ins.', 'Success');
+            }
 
             $u = urlencode($login);
             // Remember which account is locked
@@ -310,7 +314,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             header("Location: ./login.php?error=locked&u=$u&remain=$seconds");
             exit();
         } else {
-            logLoginAttempt($connect, $userId, $user['username'], 'Failed', 'incorrect password');
             // Just increment failure count
             $sqlInc = "UPDATE user_sessions SET failed_attempts = ? WHERE user_id = ?";
             $stmtInc = mysqli_prepare($connect, $sqlInc);
@@ -324,14 +327,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    // 5) Success: Super Admin exclusive session is claimed on the server first.
+    // Temporary-password setup can proceed without claiming the active Super Admin portal slot.
     $sessionRole = $user['role'] ?? 'User';
+    $setupNeeds = getAccountSetupNeeds($connect, $userId);
+    $credentialSetupFlow = in_array($sessionRole, ['Admin', 'SuperAdmin'], true)
+        && !empty($setupNeeds['any']) && !userNeedsSetupLinkToLogin($connect, $userId);
+    $postSetupOtp = in_array($sessionRole, ['Admin', 'SuperAdmin'], true) && userRequiresPostSetupOtp($connect, $userId);
+    $deferSuperAdminClaim = $credentialSetupFlow || $postSetupOtp;
     $saToken = '';
-    if ($sessionRole === 'SuperAdmin') {
+    if ($sessionRole === 'SuperAdmin' && !$deferSuperAdminClaim) {
         $claim = acquireSuperAdminSession($connect, $userId, (string)$user['username']);
         if (empty($claim['ok'])) {
             $denyError = (($claim['error'] ?? '') === 'sa_busy') ? 'sa_busy' : 'sa_in_use';
-            logLoginAttempt($connect, $userId, $user['username'], 'Failed', 'super admin session already in use');
             header('Location: ./login.php?error=' . $denyError);
             exit();
         }
@@ -342,11 +349,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     session_regenerate_id(true);
     $newToken = bin2hex(random_bytes(24));
     $_SESSION['auth_session_token'] = $newToken;
-    $idleSeconds = ($sessionRole === 'SuperAdmin' && function_exists('superAdminSessionIdleSeconds'))
-        ? superAdminSessionIdleSeconds()
-        : 86400;
+    $idleSeconds = (!empty($setupNeeds['any']) || $postSetupOtp) ? 86400 : portalSessionIdleSeconds($sessionRole);
     $sqlReset = "UPDATE user_sessions
-                 SET failed_attempts = 0, locked_until = NULL, lock_stage = 0, is_active = 1,
+                 SET failed_attempts = 0, locked_until = NULL, lock_stage = 0, is_active = 1, created_at = NOW(),
                      expires_at = DATE_ADD(NOW(), INTERVAL ? SECOND), session_token = ?
                  WHERE user_id = ?";
     $stmtReset = mysqli_prepare($connect, $sqlReset);
@@ -360,6 +365,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $_SESSION['auth_user_id'] = $userId;
     $_SESSION['auth_username'] = $user['username'];
     $_SESSION['auth_role'] = $sessionRole;
+    $_SESSION['auth_started_at'] = time();
     if ($sessionRole === 'SuperAdmin') {
         $_SESSION['sa_session_token'] = $saToken;
         if (function_exists('stretchSuperAdminPhpSession')) {
@@ -369,14 +375,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         unset($_SESSION['sa_session_token']);
     }
 
-    $setupNeeds = getAccountSetupNeeds($connect, $userId);
+    if ($postSetupOtp) {
+        $_SESSION['post_setup_otp_user'] = $userId;
+        unset($_SESSION['setup_link_flow'], $_SESSION['onboarding_prompt_seen']);
+        header('Location: ./first_login_otp.php');
+        exit();
+    }
+
     if (!empty($setupNeeds['any'])) {
-        unset($_SESSION['onboarding_prompt_seen']);
-        if (!empty($setupNeeds['otp'])) {
-            header('Location: ./first_login_otp.php');
+        if ($credentialSetupFlow) {
+            $_SESSION['setup_link_flow'] = 1;
+            $_SESSION['onboarding_prompt_seen'] = 1;
         } else {
-            header('Location: ./account_setup_prompt.php');
+            unset($_SESSION['onboarding_prompt_seen']);
         }
+        $next = accountSetupNextFile($setupNeeds);
+        header('Location: ./' . ($next !== '' ? $next : 'account_setup_prompt.php'));
         exit();
     }
 
@@ -404,7 +418,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <title>Sign In | UiAttend</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../css/login.css?v=3.6">
+    <link rel="stylesheet" href="../css/login.css?v=3.9">
 </head>
 <body>
     <div class="page-wrapper">
@@ -497,13 +511,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             <p>Sign in to your account to continue.</p>
                         </div>
 
+                        <?php if ($existingSuperAdminSession): ?>
+                        <div class="login-access-notice" role="alert">
+                            You are already signed in as @<?php echo htmlspecialchars((string)($_SESSION['auth_username'] ?? 'Super Admin'), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?> in this browser.
+                            <a href="../server/logout.php">Sign out</a> before signing in with another account.
+                        </div>
+                        <?php elseif (in_array((string)($_GET['error'] ?? ''), ['sa_in_use', 'sa_busy'], true)): ?>
+                        <div class="login-access-notice" role="alert">
+                            Another Super Admin is signed in. Only one Super Admin can use the portal at a time. Try again after that session ends.
+                        </div>
+                        <?php endif; ?>
+
+                        <?php $sessionExpiredNotice = in_array((string)($_GET['error'] ?? ''), ['session_expired', 'sa_session_expired'], true); ?>
                         <form action="" method="POST" novalidate>
                             <div class="form-group">
                                 <label for="username">Username</label>
                                 <div class="input-wrapper">
                                     <i class="fa-regular fa-envelope input-icon"></i>
-                                    <input type="text" id="username" name="username" placeholder="Enter your username" required value="<?php echo isset($_GET['u']) ? htmlspecialchars($_GET['u']) : '';?>">
+                                    <input type="text" id="username" name="username" placeholder="Enter your username" required value="<?php echo isset($_GET['u']) ? htmlspecialchars($_GET['u']) : '';?>"<?php if ($sessionExpiredNotice): ?> aria-describedby="username-error"<?php endif; ?>>
                                 </div>
+                                <?php if ($sessionExpiredNotice): ?>
+                                <div id="username-error" class="login-inline-error" role="alert">Your session expired. Please sign in again.</div>
+                                <?php endif; ?>
                             </div>
                             <div class="form-group">
                                 <label for="password">Password</label>
@@ -522,7 +551,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             </div>
                             <button class="btn btn-primary-signin" type="submit">Sign In</button>
                         </form>
-<p class="below">If you want to use the attendance system, visit the admin to get registered.</p>
+
 
                         <div class="below">Don't have an account? <a onclick="getRegister()" href="#">Sign up</a></div>
                         <div class="auth-alt">
@@ -554,9 +583,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <!-- Account activation success modal -->
     <div class="success-overlay" id="activationSuccessModal" aria-hidden="true">
         <div class="success-card" role="dialog" aria-modal="true" aria-labelledby="activationSuccessTitle">
-            <h2 id="activationSuccessTitle">Account activation is complete</h2>
-            <p>Sign in with the password you created.</p>
+            <h2 id="activationSuccessTitle">Account Setup Complete</h2>
+            <p id="activationSuccessText">Your setup is complete. Sign in again with your username and new password.</p>
             <button type="button" class="btn btn-primary-signin" id="activationSuccessClose">Continue to Sign In</button>
+        </div>
+    </div>
+
+    <!-- Inactive Super Admin notice after account setup -->
+    <div class="success-overlay" id="awaitingPrivilegesModal" aria-hidden="true">
+        <div class="success-card" role="dialog" aria-modal="true" aria-labelledby="awaitingPrivilegesTitle" aria-describedby="awaitingPrivilegesText">
+            <div class="success-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="7" x2="12" y2="13"></line><circle cx="12" cy="17" r="1" fill="currentColor" stroke="none"></circle></svg>
+            </div>
+            <h2 id="awaitingPrivilegesTitle">Super Admin Account Inactive</h2>
+            <p id="awaitingPrivilegesText">Another Super Admin is using the portal. Sign in after they log out.</p>
+            <button type="button" class="btn btn-primary-signin" id="awaitingPrivilegesClose">Got it</button>
         </div>
     </div>
 
@@ -569,7 +610,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
     </div>
 
-    <script src="../javascript/login.js?v=3.2"></script>
+    <script src="../javascript/shared/public_registration_draft.js?v=2"></script>
+    <script src="../javascript/login.js?v=3.7"></script>
     <script src="../javascript/routing.js"></script>
 </body>
 </html>

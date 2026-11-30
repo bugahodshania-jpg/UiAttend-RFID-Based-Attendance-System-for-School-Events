@@ -10,6 +10,9 @@
   var absentInput = document.getElementById('time_absent');
   var statusFilter = document.getElementById('event-status-filter');
   var table = document.getElementById('event-schedule-table');
+  var pagination = document.getElementById('event-pagination');
+  var currentPage = 1;
+  var perPage = 8;
   var tabs = Array.prototype.slice.call(document.querySelectorAll('.event-tab'));
   var toast = document.getElementById('event-toast');
   var toastClose = document.getElementById('event-toast-close');
@@ -23,6 +26,8 @@
   var submitBtn = document.getElementById('schedule-submit-btn');
   var configuredByInput = document.getElementById('configured_by_user_id');
   var activeWhen = 'today';
+  var requestedWhen = new URLSearchParams(window.location.search).get('when');
+  if (requestedWhen === 'today' || requestedWhen === 'incoming' || requestedWhen === 'history') activeWhen = requestedWhen;
   var defaultStatus = form ? (form.getAttribute('data-default-status') || 'Pending') : 'Pending';
   var currentUserId = form ? (form.getAttribute('data-current-user-id') || '') : '';
   var presets = {
@@ -74,17 +79,17 @@
     form.setAttribute('data-mode', 'add');
     if (actionInput) actionInput.value = 'add_schedule';
     if (eventIdInput) eventIdInput.value = '';
-    if (titleEl) titleEl.textContent = 'Add Schedule';
+    if (titleEl) titleEl.textContent = form.getAttribute('data-org-admin') === '1' ? 'Request event' : 'Add Schedule';
     if (copyEl) {
       copyEl.textContent = form.getAttribute('data-org-admin') === '1'
         ? 'This schedule is for your organization and stays pending until a Super Admin approves it.'
         : 'Define the event window used for attendance check-in.';
     }
-    if (submitBtn) submitBtn.textContent = 'Save Schedule';
+    if (submitBtn) submitBtn.textContent = form.getAttribute('data-org-admin') === '1' ? 'Send for approval' : 'Save Schedule';
     document.getElementById('event_name').value = '';
-    var orgSelect = document.getElementById('organization_name');
-    var lockedOrg = orgSelect ? (orgSelect.getAttribute('data-locked') || '') : '';
-    if (orgSelect) orgSelect.value = lockedOrg;
+    var orgField = document.getElementById('organization_name');
+    var lockedOrg = orgField ? (orgField.getAttribute('data-locked') || '') : '';
+    if (orgField) orgField.value = lockedOrg;
     document.getElementById('event_date').value = '';
     setSelectValue(sessionSelect, '');
     setSelectValue(document.getElementById('attendance_type'), '');
@@ -101,15 +106,16 @@
     form.setAttribute('data-mode', 'edit');
     if (actionInput) actionInput.value = 'update_schedule';
     if (eventIdInput) eventIdInput.value = row.getAttribute('data-id') || '';
-    if (titleEl) titleEl.textContent = 'Edit Schedule';
+    if (titleEl) titleEl.textContent = form.getAttribute('data-org-admin') === '1' ? 'Revise event request' : 'Edit Schedule';
     if (copyEl) {
       copyEl.textContent = form.getAttribute('data-org-admin') === '1'
         ? 'Saving sends this schedule back to pending until a Super Admin approves it.'
         : 'Update the event window used for attendance check-in.';
     }
-    if (submitBtn) submitBtn.textContent = 'Save Changes';
+    if (submitBtn) submitBtn.textContent = form.getAttribute('data-org-admin') === '1' ? 'Send for approval' : 'Save Changes';
     document.getElementById('event_name').value = row.getAttribute('data-event-name') || '';
-    document.getElementById('organization_name').value = row.getAttribute('data-organization') || '';
+    var orgField = document.getElementById('organization_name');
+    if (orgField) orgField.value = orgField.getAttribute('data-locked') || row.getAttribute('data-organization') || '';
     document.getElementById('event_date').value = row.getAttribute('data-date') || '';
     setSelectValue(sessionSelect, row.getAttribute('data-session'));
     setSelectValue(document.getElementById('attendance_type'), row.getAttribute('data-type'));
@@ -255,6 +261,14 @@
 
   function openDeleteModal(row) {
     if (!row) return;
+    var deleteForm = document.getElementById('delete-schedule-form');
+    if (deleteForm) {
+      deleteForm.reset();
+      var reason = deleteForm.querySelector('[data-deletion-reason]');
+      if (reason) reason.dispatchEvent(new Event('input', { bubbles: true }));
+      var proofUpload = deleteForm.querySelector('[data-proof-upload]');
+      if (proofUpload) proofUpload.dispatchEvent(new Event('proof:reset'));
+    }
     var idEl = document.getElementById('delete-event-id');
     var nameEl = document.getElementById('delete-event-name');
     var dateEl = document.getElementById('delete-event-date');
@@ -309,13 +323,37 @@
     return false;
   }
 
+  function renderPagination(total) {
+    if (!pagination) return;
+    var totalPages = Math.max(1, Math.ceil(total / perPage));
+    if (currentPage > totalPages) currentPage = totalPages;
+    var start = (currentPage - 1) * perPage;
+    var end = Math.min(start + perPage, total);
+    pagination.innerHTML = ''
+      + '<div class="pg-row">'
+      + '<div class="pg-info">Showing ' + (total > 0 ? (start + 1) : 0) + '–' + end + ' of ' + total + ' events</div>'
+      + '<div class="pg-nav">'
+      + '<button type="button" class="pg-btn pg-prev" data-dir="-1"' + (currentPage === 1 ? ' disabled' : '') + '>&#8249;</button>'
+      + '<span class="pg-current">' + currentPage + ' / ' + totalPages + '</span>'
+      + '<button type="button" class="pg-btn pg-next" data-dir="1"' + (currentPage === totalPages ? ' disabled' : '') + '>&#8250;</button>'
+      + '</div></div>';
+    pagination.querySelectorAll('.pg-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var dir = parseInt(btn.getAttribute('data-dir'), 10) || 0;
+        var pages = Math.max(1, Math.ceil(total / perPage));
+        currentPage = Math.max(1, Math.min(pages, currentPage + dir));
+        applyFilters();
+      });
+    });
+  }
+
   function applyFilters() {
     if (!table) return;
     var status = statusFilter ? statusFilter.value : 'All';
     var rows = Array.prototype.slice.call(table.querySelectorAll('tbody tr[data-when]'));
     var emptyRow = table.querySelector('tbody tr.event-empty-row');
     var emptyCell = emptyRow ? emptyRow.querySelector('.empty-state') : null;
-    var visible = 0;
+    var matched = [];
     var counts = { today: 0, incoming: 0, history: 0 };
 
     rows.forEach(function (row) {
@@ -325,9 +363,16 @@
       if (statusMatch && counts[when] !== undefined) {
         counts[when] += 1;
       }
-      var show = statusMatch && when === activeWhen;
-      row.hidden = !show;
-      if (show) visible += 1;
+      if (statusMatch && when === activeWhen) matched.push(row);
+    });
+
+    var totalPages = Math.max(1, Math.ceil(matched.length / perPage));
+    if (currentPage > totalPages) currentPage = totalPages;
+    var start = (currentPage - 1) * perPage;
+    var end = start + perPage;
+    rows.forEach(function (row) {
+      var index = matched.indexOf(row);
+      row.hidden = index < start || index >= end;
     });
 
     document.querySelectorAll('.event-tab-count').forEach(function (badge) {
@@ -337,7 +382,7 @@
 
     if (emptyRow) {
       var hasAny = rows.length > 0;
-      if (!hasAny || visible === 0) {
+      if (!hasAny || matched.length === 0) {
         emptyRow.hidden = false;
         if (emptyCell) {
           emptyCell.textContent = hasAny
@@ -348,6 +393,7 @@
         emptyRow.hidden = true;
       }
     }
+    renderPagination(matched.length);
   }
 
   function closestRow(el) {
@@ -414,9 +460,10 @@
   }
   document.addEventListener('click', function (event) {
     var button = event.target.closest ? event.target.closest('[data-event-action]') : null;
-    if (!button || !table || !table.contains(button)) return;
+    if (!button || !table) return;
     var row = closestRow(button);
-    if (!row) return;
+    if (!row && typeof getMenuRow === 'function') row = getMenuRow(button);
+    if (!row || !table.contains(row)) return;
     var action = button.getAttribute('data-event-action');
     if (action === 'view') openViewModal(row);
     if (action === 'history' || action === 'view-history') {
@@ -468,6 +515,7 @@
   tabs.forEach(function (tab) {
     tab.addEventListener('click', function () {
       activeWhen = tab.getAttribute('data-when') || 'today';
+      currentPage = 1;
       tabs.forEach(function (item) {
         var isActive = item === tab;
         item.classList.toggle('active', isActive);
@@ -478,9 +526,17 @@
   });
 
   if (statusFilter) {
-    statusFilter.addEventListener('change', applyFilters);
+    statusFilter.addEventListener('change', function () {
+      currentPage = 1;
+      applyFilters();
+    });
   }
 
+  tabs.forEach(function (tab) {
+    var selected = tab.getAttribute('data-when') === activeWhen;
+    tab.classList.toggle('active', selected);
+    tab.setAttribute('aria-selected', selected ? 'true' : 'false');
+  });
   applyFilters();
 
   if (toast) {

@@ -129,10 +129,10 @@ if ($connect) {
     }
 
     /* Recent activity (real, newest activity_logs entries) */
-    $q = @mysqli_query($connect, "SELECT username, role, activity_type, description, activity_status, activity_time FROM activity_logs ORDER BY id DESC LIMIT 6");
+    $q = @mysqli_query($connect, "SELECT username, role, activity_type, description, activity_status, activity_time FROM activity_logs WHERE activity_type <> 'System' ORDER BY id DESC LIMIT 6");
     if ($q) {
         while ($r = mysqli_fetch_assoc($q)) {
-            $atype = $r['activity_type'] ?? 'System';
+            $atype = $r['activity_type'] ?? 'Account';
             $astatus = $r['activity_status'] ?? 'Failed';
             $recentRows[] = [
                 'time' => date('M j, g:i A', strtotime($r['activity_time'])),
@@ -155,7 +155,7 @@ if ($connect) {
     if ($qDays) {
         while ($r = mysqli_fetch_assoc($qDays)) { $activityDays[(int)$r['d']] = true; }
     }
-    $qDays = @mysqli_query($connect, "SELECT DAY(activity_time) AS d FROM activity_logs WHERE YEAR(activity_time) = YEAR(CURDATE()) AND MONTH(activity_time) = MONTH(CURDATE())");
+    $qDays = @mysqli_query($connect, "SELECT DAY(activity_time) AS d FROM activity_logs WHERE activity_type <> 'System' AND YEAR(activity_time) = YEAR(CURDATE()) AND MONTH(activity_time) = MONTH(CURDATE())");
     if ($qDays) {
         while ($r = mysqli_fetch_assoc($qDays)) { $activityDays[(int)$r['d']] = true; }
     }
@@ -349,9 +349,9 @@ function trendLabel($pct) {
             </a>
             <a href="RegistrationApproval.php" class="side-item">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="9" cy="7" r="4"></circle>
-                    <polyline points="16 11 18 13 22 9"></polyline>
+                    <path d="m2 10 10-5 10 5-10 5-10-5z"></path>
+                    <path d="M6 12.5V17c0 2 12 2 12 0v-4.5"></path>
+                    <path d="M22 10v6"></path>
                 </svg>
                 Pending Registration
                 <?php if ($stats['pending'] > 0): ?>
@@ -369,7 +369,7 @@ function trendLabel($pct) {
 
             <?php include __DIR__ . '/../shared/attendance_nav.php'; ?>
 
-            <span class="sidebar-label sidebar-label-group">System</span>
+            <span class="sidebar-label sidebar-label-group">Logs</span>
             <a href="LoginLogs.php" class="side-item">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
@@ -384,6 +384,7 @@ function trendLabel($pct) {
                 </svg>
                 Activity Logs
             </a>
+            <?php include __DIR__ . '/../shared/system_logs_nav.php'; ?>
         </nav>
 
         <div class="sidebar-footer">
@@ -718,14 +719,14 @@ function trendLabel($pct) {
                         <a href="RegistrationApproval.php" class="action-card">
                             <div class="action-icon icon-green">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
-                                    <circle cx="9" cy="7" r="4"></circle>
-                                    <polyline points="16 11 18 13 22 9"></polyline>
+                                    <path d="m2 10 10-5 10 5-10 5-10-5z"></path>
+                                    <path d="M6 12.5V17c0 2 12 2 12 0v-4.5"></path>
+                                    <path d="M22 10v6"></path>
                                 </svg>
                             </div>
                             <div class="action-content">
-                                <h4>Registration Approval</h4>
-                                <p>Review and approve pending registrations.</p>
+                                <h4>Student Pending Registration</h4>
+                                <p>Review and approve student registration requests.</p>
                             </div>
                             <span class="action-arrow">&rarr;</span>
                         </a>

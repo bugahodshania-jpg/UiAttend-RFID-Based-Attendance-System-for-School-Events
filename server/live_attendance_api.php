@@ -82,13 +82,17 @@ $now = date('Y-m-d H:i:s');
 $status = attendanceEventPunchStatus($event, $now);
 $result = saveAttendanceRecordPunch($connect, $student, $event, $now, $status);
 if (empty($result['ok'])) {
-    liveAttendanceJsonError($result['error'] ?? 'save');
+    $punchError = (string)($result['error'] ?? 'save');
+    if ($punchError !== 'already_in' && $punchError !== 'already_out' && function_exists('logSystem')) {
+        logSystem($connect, $authUserId, $authUsername, $role, 'System', 'Attendance punch could not be saved.', 'Failed');
+    }
+    liveAttendanceJsonError($punchError);
 }
 
 $type = (string)($result['type'] ?? $event['attendance_type']);
 $payload = liveAttendancePunchPayload($student, $event, $type, $status, $now);
 
-logActivity(
+logSystem(
     $connect,
     $authUserId,
     $authUsername,

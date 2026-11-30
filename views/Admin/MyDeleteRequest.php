@@ -27,6 +27,7 @@ $myDeletePending = 0;
 $pendingConcerns = 0;
 
 require_once __DIR__ . '/../../server/db.php';
+require_once __DIR__ . '/../../server/delete_request_evidence.php';
 
 $requests = [];
 $myStats = ['total' => 0, 'pending' => 0, 'approved' => 0, 'rejected' => 0, 'reverted' => 0];
@@ -40,6 +41,9 @@ if ($connect && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && ($_POST['action
         mysqli_stmt_execute($stmt);
         $cancelled = mysqli_stmt_affected_rows($stmt) > 0;
         mysqli_stmt_close($stmt);
+        if ($cancelled) {
+            deleteDeletionEvidence($connect, $reqId);
+        }
     }
     header('Location: MyDeleteRequest.php' . ($cancelled ? '?cancelled=success' : ''));
     exit();
@@ -61,7 +65,7 @@ if ($connect) {
         mysqli_stmt_close($stmt);
     }
 
-    $stmt = mysqli_prepare($connect, "SELECT id, requested_by, requested_by_username, target_type, target_id, target_label, reason, status, decided_by, decided_by_username, created_at, decided_at FROM delete_requests WHERE requested_by = ? ORDER BY FIELD(status, 'Pending', 'Approved', 'Rejected', 'Reverted'), created_at DESC");
+    $stmt = mysqli_prepare($connect, "SELECT dr.id, dr.requested_by, dr.requested_by_username, dr.target_type, dr.target_id, dr.target_label, dr.reason, dr.status, dr.decided_by, dr.decided_by_username, dr.created_at, dr.decided_at, p.original_name AS proof_name FROM delete_requests dr LEFT JOIN delete_request_proofs p ON p.request_id = dr.id WHERE dr.requested_by = ? ORDER BY FIELD(dr.status, 'Pending', 'Approved', 'Rejected', 'Reverted'), dr.created_at DESC");
     if ($stmt) {
         mysqli_stmt_bind_param($stmt, 'i', $userId);
         mysqli_stmt_execute($stmt);
@@ -139,54 +143,7 @@ function reqInitial($label) {
         </div>
 
         <nav class="sidebar-nav">
-            <span class="sidebar-label">Main</span>
-            <a href="AdminDashboard.php" class="side-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3" y="3" width="7" height="7"></rect>
-                    <rect x="14" y="3" width="7" height="7"></rect>
-                    <rect x="14" y="14" width="7" height="7"></rect>
-                    <rect x="3" y="14" width="7" height="7"></rect>
-                </svg>
-                Dashboard
-            </a>
-
-            <span class="sidebar-label sidebar-label-group">Management</span>
-            <a href="Users_management.php" class="side-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="9" cy="7" r="4"></circle>
-                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-                    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-                </svg>
-                Users Management
-            </a>
-            <a href="RegistrationApproval.php" class="side-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="9" cy="7" r="4"></circle>
-                    <polyline points="16 11 18 13 22 9"></polyline>
-                </svg>
-                Pending Registration
-                <?php if ($pendingApprovals > 0): ?><span class="side-badge"><?php echo $pendingApprovals; ?></span><?php endif; ?>
-            </a>
-            <a href="MyDeleteRequest.php" class="side-item active">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="3 6 5 6 21 6"></polyline>
-                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                </svg>
-                My Delete Request
-                <?php if ($myDeletePending > 0): ?><span class="side-badge badge-red"><?php echo $myDeletePending; ?></span><?php endif; ?>
-            </a>
-
-            <?php include __DIR__ . '/../shared/attendance_nav.php'; ?>
-
-            <span class="sidebar-label sidebar-label-group">System</span>
-            <a href="ActivityLogs.php" class="side-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-                </svg>
-                Activity Logs
-            </a>
+            <?php include __DIR__ . '/_sidebar_nav.php'; ?>
         </nav>
 
         <div class="sidebar-footer">
@@ -394,7 +351,7 @@ function reqInitial($label) {
 
                         <div class="user-search">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                            <input type="text" id="request-search" placeholder="Search label or type" autocomplete="off">
+                            <input type="search" readonly onpointerdown="this.readOnly=false" onkeydown="this.readOnly=false" id="request-search" placeholder="Search label or type" autocomplete="off" spellcheck="false" autocapitalize="off">
                         </div>
                     </div>
 
@@ -429,6 +386,9 @@ function reqInitial($label) {
                                                         <span class="user-username">@<?php echo htmlspecialchars($r['requested_by_username']); ?></span>
                                                         <?php if (trim((string)$r['reason']) !== ''): ?>
                                                         <span class="req-reason">&ldquo;<?php echo htmlspecialchars($r['reason']); ?>&rdquo;</span>
+                                                        <?php endif; ?>
+                                                        <?php if (!empty($r['proof_name'])): ?>
+                                                        <a class="req-reason" href="../../server/delete_request_proof.php?request_id=<?php echo (int)$r['id']; ?>" target="_blank" rel="noopener noreferrer">View proof: <?php echo htmlspecialchars($r['proof_name']); ?></a>
                                                         <?php endif; ?>
                                                     </div>
                                                 </div>
@@ -497,7 +457,8 @@ function reqInitial($label) {
         </div>
     </div>
 
-    <script src="../../javascript/Admin/MyDeleteRequest.js?v=1.1"></script>
+    <script src="../../javascript/shared/table_export.js?v=1"></script>
+    <script src="../../javascript/Admin/MyDeleteRequest.js?v=1.2"></script>
     <script src="../../javascript/shared_row_menu.js?v=1.0"></script>
     <script src="../../javascript/shared_password_confirm.js?v=4"></script>
 </body>

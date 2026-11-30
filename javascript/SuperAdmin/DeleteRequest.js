@@ -196,6 +196,40 @@ function openDrViewModal(row) {
   setDrViewText('dr-view-target', dashText(data.targetName));
   setDrViewText('dr-view-target-id', dashText(data.targetId));
   setDrViewText('dr-view-reason', dashText(data.reason));
+  var proofLink = document.getElementById('dr-view-proof');
+  var proofEmpty = document.getElementById('dr-view-proof-empty');
+  var proofWrap = document.getElementById('dr-view-proof-wrap');
+  var proofThumb = document.getElementById('dr-view-proof-thumb');
+  if (proofLink && proofEmpty && proofWrap) {
+    var hasProof = typeof data.proofName === 'string' && data.proofName.trim() !== '';
+    proofWrap.hidden = !hasProof;
+    proofEmpty.hidden = hasProof;
+    proofWrap.style.display = hasProof ? 'block' : 'none';
+    proofEmpty.style.display = hasProof ? 'none' : 'flex';
+    if (hasProof) {
+      var proofUrl = '../../server/delete_request_proof.php?request_id=' + encodeURIComponent(data.id);
+      proofLink.href = proofUrl;
+      proofLink.textContent = 'Open ' + data.proofName;
+      if (proofThumb) {
+        var isImage = data.proofMime === 'image/jpeg' || data.proofMime === 'image/png'
+          || /\.(jpe?g|png)$/i.test(data.proofName);
+        if (isImage) {
+          proofThumb.src = proofUrl;
+          proofThumb.style.display = 'block';
+          proofThumb.setAttribute('data-full', proofUrl);
+        } else {
+          proofThumb.style.display = 'none';
+          proofThumb.removeAttribute('src');
+        }
+      }
+    } else {
+      proofLink.removeAttribute('href');
+      if (proofThumb) {
+        proofThumb.style.display = 'none';
+        proofThumb.removeAttribute('src');
+      }
+    }
+  }
   setDrViewText('dr-view-requester', dashText(requesterLine));
   setDrViewText('dr-view-requester-id', dashText(data.requesterId));
   setDrViewText('dr-view-created', formatDrDateTime(data.created));
@@ -218,6 +252,18 @@ function openDrViewModal(row) {
     else statusEl.classList.add('badge-yellow');
   }
 
+  var approveButton = document.getElementById('dr-view-approve');
+  if (approveButton) {
+    approveButton.hidden = status !== 'Pending';
+    approveButton.onclick = status === 'Pending' ? function() {
+      closeDrModal('view-dr-modal');
+      openDrApproveModal(
+        data.id, data.targetName || '', data.requesterUsername || '', data.reason || '',
+        typeof data.proofName === 'string' && data.proofName.trim() !== ''
+      );
+    } : null;
+  }
+
   modal.classList.add('open');
   modal.setAttribute('aria-hidden', 'false');
 }
@@ -231,7 +277,15 @@ function closeDrModal(id) {
   m.setAttribute('aria-hidden', 'true');
 }
 
-function openDrApproveModal(id, name, requester, reason) {
+function setDrProofLink(elementId, id, hasProof) {
+  var link = document.getElementById(elementId);
+  if (!link) return;
+  link.hidden = !hasProof;
+  if (hasProof) link.href = '../../server/delete_request_proof.php?request_id=' + encodeURIComponent(id);
+  else link.removeAttribute('href');
+}
+
+function openDrApproveModal(id, name, requester, reason, hasProof) {
   var modal = document.getElementById('approve-dr-modal');
   var reasonBox = document.getElementById('dr-approve-reason');
   var reasonText = document.getElementById('dr-approve-reason-text');
@@ -239,6 +293,8 @@ function openDrApproveModal(id, name, requester, reason) {
   document.getElementById('dr-approve-name').textContent = name;
   document.getElementById('dr-approve-user').textContent = requester;
   document.getElementById('dr-approve-target').value = id;
+  var approvalReason = document.getElementById('approve-deletion-reason');
+  if (approvalReason) { approvalReason.value = ''; approvalReason.dispatchEvent(new Event('input', { bubbles: true })); }
   if (reasonBox && reasonText) {
     reasonBox.style.display = (reason && String(reason).trim() !== '') ? '' : 'none';
     reasonText.textContent = reason || '';
@@ -247,7 +303,7 @@ function openDrApproveModal(id, name, requester, reason) {
   modal.setAttribute('aria-hidden', 'false');
 }
 
-function openDrRejectModal(id, name, requester, reason) {
+function openDrRejectModal(id, name, requester, reason, hasProof) {
   var modal = document.getElementById('reject-dr-modal');
   var reasonBox = document.getElementById('dr-reject-reason');
   var reasonText = document.getElementById('dr-reject-reason-text');
@@ -255,6 +311,7 @@ function openDrRejectModal(id, name, requester, reason) {
   document.getElementById('dr-reject-name').textContent = name;
   document.getElementById('dr-reject-user').textContent = requester;
   document.getElementById('dr-reject-target').value = id;
+  setDrProofLink('dr-reject-proof', id, hasProof);
   if (reasonBox && reasonText) {
     reasonBox.style.display = (reason && String(reason).trim() !== '') ? '' : 'none';
     reasonText.textContent = reason || '';
@@ -287,6 +344,77 @@ document.addEventListener('DOMContentLoaded', function() {
   document.getElementById('dr-reject-cancel') && document.getElementById('dr-reject-cancel').addEventListener('click', function() { closeDrModal('reject-dr-modal'); });
   document.getElementById('dr-revert-cancel') && document.getElementById('dr-revert-cancel').addEventListener('click', function() { closeDrModal('revert-dr-modal'); });
   document.getElementById('dr-view-close') && document.getElementById('dr-view-close').addEventListener('click', function() { closeDrModal('view-dr-modal'); });
+
+  var proofThumb = document.getElementById('dr-view-proof-thumb');
+  if (proofThumb) {
+    proofThumb.addEventListener('click', function() {
+      var src = proofThumb.getAttribute('data-full') || proofThumb.src;
+      if (!src) return;
+      var overlay = document.createElement('div');
+      overlay.id = 'dr-proof-lightbox';
+      overlay.setAttribute('role', 'dialog');
+      overlay.setAttribute('aria-modal', 'true');
+      overlay.setAttribute('aria-label', 'Proof image preview');
+      overlay.style.position = 'fixed';
+      overlay.style.top = '0';
+      overlay.style.left = '0';
+      overlay.style.width = '100%';
+      overlay.style.height = '100%';
+      overlay.style.background = 'rgba(0,0,0,0.85)';
+      overlay.style.display = 'flex';
+      overlay.style.alignItems = 'center';
+      overlay.style.justifyContent = 'center';
+      overlay.style.zIndex = '10000';
+      overlay.style.cursor = 'zoom-out';
+      var img = document.createElement('img');
+      img.src = src;
+      img.alt = 'Attached proof image';
+      img.style.maxWidth = '90%';
+      img.style.maxHeight = '90%';
+      img.style.borderRadius = '8px';
+      overlay.appendChild(img);
+      var closeButton = document.createElement('button');
+      closeButton.type = 'button';
+      closeButton.setAttribute('aria-label', 'Close proof image');
+      closeButton.title = 'Close proof image';
+      closeButton.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>';
+      closeButton.style.position = 'absolute';
+      closeButton.style.top = '20px';
+      closeButton.style.right = '20px';
+      closeButton.style.width = '44px';
+      closeButton.style.height = '44px';
+      closeButton.style.border = '1px solid rgba(255,255,255,0.7)';
+      closeButton.style.borderRadius = '50%';
+      closeButton.style.background = 'rgba(0,0,0,0.55)';
+      closeButton.style.color = '#fff';
+      closeButton.style.display = 'grid';
+      closeButton.style.placeItems = 'center';
+      closeButton.style.cursor = 'pointer';
+      overlay.appendChild(closeButton);
+
+      var previousFocus = document.activeElement;
+      function closePreview() {
+        document.removeEventListener('keydown', onPreviewKeydown, true);
+        overlay.remove();
+        if (previousFocus && typeof previousFocus.focus === 'function') previousFocus.focus();
+      }
+      function onPreviewKeydown(event) {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          closePreview();
+        }
+      }
+      overlay.addEventListener('click', closePreview);
+      closeButton.addEventListener('click', function(event) {
+        event.stopPropagation();
+        closePreview();
+      });
+      document.body.appendChild(overlay);
+      document.addEventListener('keydown', onPreviewKeydown, true);
+      closeButton.focus();
+    });
+  }
 
   document.querySelectorAll('.confirm-overlay').forEach(function(overlay) {
     overlay.addEventListener('click', function(e) {

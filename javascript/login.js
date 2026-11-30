@@ -48,6 +48,10 @@ function showErrorMessage(fieldId, message) {
   if (params.get('setup') !== 'complete') return;
   var modal = document.getElementById('activationSuccessModal');
   if (modal) {
+    if (params.get('awaiting_privileges') === '1') {
+      var activationText = document.getElementById('activationSuccessText');
+      if (activationText) activationText.textContent = 'Your setup is complete. Sign in with your username and new password when the Super Admin session is free.';
+    }
     var closeModal = function () {
       modal.classList.remove('open');
       modal.setAttribute('aria-hidden', 'true');
@@ -217,7 +221,7 @@ document.addEventListener('DOMContentLoaded', function(){
     if (forgot) forgot.style.display = 'none';
     if (orSep) orSep.style.display = 'none';
     if (params.get('setup') === 'sent') {
-      showErrorMessage('username', 'If that email has a pending account, a new one-time activation link is on its way.');
+      showErrorMessage('username', 'If the account uses an activation link, a new link is on its way. For a temporary password, ask the account creator to generate a new one.');
       if (window.history && window.history.replaceState) {
         window.history.replaceState({}, document.title, window.location.pathname);
       }
@@ -246,16 +250,34 @@ document.addEventListener('DOMContentLoaded', function(){
       showErrorMessage('username', 'Your account has been blocked. Please contact the administrator.');
       break;
     case 'awaiting_privileges':
-      showErrorMessage('username', 'This SuperAdmin account is Inactive. Ask the current SuperAdmin to transfer Active Super Admin privileges.');
+      var privilegesModal = document.getElementById('awaitingPrivilegesModal');
+      if (privilegesModal) {
+        var privilegesClose = document.getElementById('awaitingPrivilegesClose');
+        var closePrivilegesModal = function () {
+          privilegesModal.classList.remove('open');
+          privilegesModal.setAttribute('aria-hidden', 'true');
+        };
+        if (privilegesClose) privilegesClose.addEventListener('click', closePrivilegesModal);
+        privilegesModal.addEventListener('click', function (event) {
+          if (event.target === privilegesModal) closePrivilegesModal();
+        });
+        document.addEventListener('keydown', function (event) {
+          if (event.key === 'Escape') closePrivilegesModal();
+        });
+        privilegesModal.classList.add('open');
+        privilegesModal.setAttribute('aria-hidden', 'false');
+        if (privilegesClose) privilegesClose.focus();
+      }
       break;
     case 'sa_in_use':
-      showErrorMessage('username', 'Super Admin access is currently in use. Please try again when the current session ends.');
       break;
     case 'sa_busy':
-      showErrorMessage('username', 'Super Admin access is currently in use. Please try again later.');
       break;
     case 'sa_session_expired':
-      showErrorMessage('username', 'You were signed out after 1 hour of inactivity. Sign in again if no other Super Admin is using the portal.');
+    case 'session_expired':
+      if (!document.getElementById('username-error')) {
+        showErrorMessage('username', 'Your session expired. Please sign in again.');
+      }
       break;
     case 'setup_pending':
       showErrorMessage('username', 'Finish account activation from your email. If the link expired, request a new one below.');
@@ -264,7 +286,7 @@ document.addEventListener('DOMContentLoaded', function(){
 
   // Track consecutive errors and reveal Forgot Password after 2
   var count = 0;
-  var skipErrCount = (err === 'sa_in_use' || err === 'sa_busy' || err === 'sa_session_expired' || err === 'setup_pending');
+  var skipErrCount = (err === 'awaiting_privileges' || err === 'sa_in_use' || err === 'sa_busy' || err === 'sa_session_expired' || err === 'session_expired' || err === 'setup_pending');
   if (!skipErrCount) {
   try { count = parseInt(sessionStorage.getItem('login_err_count') || '0', 10); } catch (e) {}
   count = isNaN(count) ? 0 : count;

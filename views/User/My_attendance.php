@@ -60,8 +60,8 @@ if ($connect) {
             $publicUserId
         );
         if (!empty($result['ok'])) {
-            if (function_exists('logActivity')) {
-                logActivity(
+            if (function_exists('logSystem')) {
+                logSystem(
                     $connect,
                     $userId,
                     $authUsername,
@@ -234,7 +234,7 @@ function myAttendanceStatusClass($status) {
                         My <span class="gradient-text">Attendance</span>
                     </h2>
                     <p class="welcome-subtitle">
-                        Sign-in and sign-out history from events recorded for your account. Use Add concern if a record looks wrong.
+                        Sign-in and sign-out history from events recorded for your account.
                     </p>
                 </div>
             </section>
@@ -244,7 +244,7 @@ function myAttendanceStatusClass($status) {
                     <div class="dash-card-head">
                         <div>
                             <h3>Attendance Records</h3>
-                            <p>Each row is a real punch from Live Attendance. Add a concern if a time or status is incorrect.</p>
+                            <p>Each row is a real punch from Live Attendance.</p>
                         </div>
                     </div>
                     <?php if ($concernError !== ''): ?>
@@ -261,7 +261,7 @@ function myAttendanceStatusClass($status) {
                         <label class="my-att-field my-att-search-field" for="my-att-event-search">
                             <div class="my-att-search-wrap">
                                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                                <input type="search" id="my-att-event-search" placeholder="Search events" autocomplete="off" aria-label="Search events">
+                                <input type="search" readonly onpointerdown="this.readOnly=false" onkeydown="this.readOnly=false" id="my-att-event-search" placeholder="Search events" autocomplete="off" spellcheck="false" autocapitalize="off" aria-label="Search events">
                             </div>
                         </label>
                     </div>
@@ -275,13 +275,12 @@ function myAttendanceStatusClass($status) {
                                     <th>Sign In</th>
                                     <th>Sign Out</th>
                                     <th>Status</th>
-                                    <th class="text-center">Action</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <?php if (empty($attendanceRecords)): ?>
                                     <tr class="my-att-empty-row" data-empty="1">
-                                        <td colspan="7" class="empty-state">No attendance records yet.</td>
+                                        <td colspan="6" class="empty-state">No attendance records yet.</td>
                                     </tr>
                                 <?php else: ?>
                                     <?php foreach ($attendanceRecords as $row): ?>
@@ -334,17 +333,10 @@ function myAttendanceStatusClass($status) {
                                                     —
                                                 <?php endif; ?>
                                             </td>
-                                            <td class="text-center">
-                                                <div class="row-actions">
-                                                    <button type="button" class="my-att-action-btn" data-concern-action="add" data-record-id="<?php echo $recordId; ?>">
-                                                        Add concern
-                                                    </button>
-                                                </div>
-                                            </td>
                                         </tr>
                                     <?php endforeach; ?>
                                     <tr class="my-att-empty-row" data-empty="1" hidden>
-                                        <td colspan="7" class="empty-state">No attendance records match these filters.</td>
+                                        <td colspan="6" class="empty-state">No attendance records match these filters.</td>
                                     </tr>
                                 <?php endif; ?>
                             </tbody>
@@ -358,77 +350,8 @@ function myAttendanceStatusClass($status) {
             &copy; <?php echo date('Y'); ?> UiAttend. All Rights Reserved.
         </footer>
     </div>
-<?php
-$studentConcernPayload = [];
-foreach ($attendanceRecords as $payloadRow) {
-    $payloadId = (int)($payloadRow['id'] ?? 0);
-    if ($payloadId <= 0) {
-        continue;
-    }
-    $studentConcernPayload[(string)$payloadId] = [
-        'record_id' => $payloadId,
-        'event_name' => (string)($payloadRow['event_name'] ?? ''),
-        'organization_name' => (string)($payloadRow['organization_name'] ?? ''),
-        'event_date' => formatAttendanceEventDate($payloadRow['event_date'] ?? ''),
-        'session' => (string)($payloadRow['session'] ?? ''),
-        'sign_in' => formatAttendanceRecordPunch($payloadRow['sign_in_at'] ?? ''),
-        'sign_out' => formatAttendanceRecordPunch($payloadRow['sign_out_at'] ?? ''),
-        'status' => attendanceRecordOverallStatus($payloadRow),
-    ];
-}
-$studentConcernJson = json_encode($studentConcernPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP);
-if ($studentConcernJson === false) {
-    $studentConcernJson = '{}';
-}
-?>
-<div class="confirm-overlay" id="my-att-concern-modal" aria-hidden="true">
-    <div class="confirm-card concern-card" role="dialog" aria-modal="true" aria-labelledby="my-att-concern-title">
-        <form method="POST" action="My_attendance.php" id="my-att-concern-form">
-            <input type="hidden" name="action" value="add_concern">
-            <input type="hidden" name="record_id" id="my-att-record-id" value="">
-            <div class="schedule-modal-head">
-                <h3 id="my-att-concern-title">Add a concern</h3>
-                <p id="my-att-concern-copy">Confirm this record and explain why it should be reviewed. After you submit, you will go to My Concerns.</p>
-            </div>
-            <div class="concern-review-body">
-                <div class="concern-meta-grid">
-                    <div class="schedule-field">
-                        <span class="view-label">Event</span>
-                        <span class="view-value" id="my-att-concern-event">—</span>
-                        <span class="view-value-sub" id="my-att-concern-org"></span>
-                    </div>
-                    <div class="schedule-field">
-                        <span class="view-label">Session</span>
-                        <span class="view-value" id="my-att-concern-session">—</span>
-                        <span class="view-value-sub" id="my-att-concern-date"></span>
-                    </div>
-                    <div class="schedule-field">
-                        <span class="view-label">Sign in</span>
-                        <span class="view-value" id="my-att-concern-signin">—</span>
-                    </div>
-                    <div class="schedule-field">
-                        <span class="view-label">Sign out</span>
-                        <span class="view-value" id="my-att-concern-signout">—</span>
-                    </div>
-                    <div class="schedule-field span-2">
-                        <span class="view-label">Current status</span>
-                        <span class="view-value" id="my-att-concern-status">—</span>
-                    </div>
-                    <div class="schedule-field span-2">
-                        <label for="my-att-concern-message">Your concern</label>
-                        <textarea id="my-att-concern-message" name="message" rows="4" maxlength="1000" required placeholder="Explain the issue and any valid reason, such as a late bus or a missed scan."></textarea>
-                    </div>
-                </div>
-            </div>
-            <div class="confirm-actions concern-review-actions">
-                <button type="button" class="confirm-btn confirm-cancel" id="cancel-my-att-concern">Close</button>
-                <button type="submit" class="confirm-btn confirm-ok" id="submit-my-att-concern">Submit concern</button>
-            </div>
-        </form>
-    </div>
-</div>
-<textarea id="my-attendance-concern-data" hidden readonly style="display:none"><?php echo htmlspecialchars($studentConcernJson, ENT_QUOTES, 'UTF-8'); ?></textarea>
 
+    <script src="../../javascript/shared/search_autofill_guard.js?v=1.2" defer></script>
     <script src="../../javascript/User/UserDashboard.js"></script>
     <script src="../../javascript/User/My_attendance.js?v=1.3"></script>
     <script>

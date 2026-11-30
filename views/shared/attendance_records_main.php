@@ -1,10 +1,33 @@
+<?php if (!empty($orgAdminScope) && isset($_GET['requested'])): ?>
+<p class="records-request-notice" role="status"><?php
+    $notices = [
+        'success' => 'Deletion request sent for Super Admin review.',
+        'duplicate' => 'A deletion request for this record is already pending.',
+        'proof' => 'Enter a reason and attach a PDF, JPEG, or PNG proof file no larger than 5 MB.',
+        'reason' => 'Explain the reason in at least 20 characters and three words.',
+        'error' => 'The deletion request could not be sent. Please try again.',
+    ];
+    echo htmlspecialchars($notices[(string)$_GET['requested']] ?? $notices['error']);
+?></p>
+<?php endif; ?>
 <section class="dash-grid">
     <div class="dash-card span-12">
         <div class="dash-card-head">
             <div>
                 <h3>Attendance Records</h3>
-                <p><?php echo !empty($orgAdminScope) ? 'These are the students in your scope. Request deletion if a record should be removed.' : 'Sign-in and sign-out history for each event session.'; ?></p>
+                <p>Sign-in and sign-out history for every recorded event session.</p>
             </div>
+            <button type="button" class="btn-live-scan" id="open-live-scan">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="2" y="6" width="20" height="12" rx="2"></rect>
+                    <path d="M6 10h.01"></path>
+                    <path d="M10 10h.01"></path>
+                    <path d="M14 10h.01"></path>
+                    <path d="M18 10h.01"></path>
+                    <path d="M8 14h8"></path>
+                </svg>
+                Add Attendance
+            </button>
         </div>
 
         <div class="records-filter-row">
@@ -30,7 +53,7 @@
             <label class="records-filter-field records-search-field" for="records-user-search">
                 <div class="records-search-wrap">
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                    <input type="search" id="records-user-search" placeholder="Search user ID or RFID" autocomplete="off" aria-label="Search by user ID or RFID">
+                    <input type="search" readonly onpointerdown="this.readOnly=false" onkeydown="this.readOnly=false" id="records-user-search" placeholder="Search user ID or RFID" autocomplete="off" spellcheck="false" autocapitalize="off" aria-label="Search by user ID or RFID">
                 </div>
             </label>
         </div>
@@ -138,7 +161,11 @@
                                 </td>
                                 <?php if (!empty($orgAdminScope)): ?>
                                 <td class="text-center">
+                                    <?php if (!empty($adminRequestableRecordIds[(int)($record['id'] ?? 0)])): ?>
                                     <button type="button" class="records-request-btn" data-record-request="<?php echo (int)($record['id'] ?? 0); ?>" data-record-label="<?php echo htmlspecialchars($fullName . ' · ' . ($record['event_name'] ?? '')); ?>">Request deletion</button>
+                                    <?php else: ?>
+                                    <span aria-label="Deletion request unavailable">—</span>
+                                    <?php endif; ?>
                                 </td>
                                 <?php endif; ?>
                             </tr>
@@ -150,5 +177,142 @@
                 </tbody>
             </table>
         </div>
+        <div class="pagination" id="records-pagination"></div>
     </div>
 </section>
+
+<?php if (!empty($orgAdminScope)): ?>
+<div class="confirm-overlay" id="record-delete-modal" aria-hidden="true">
+    <div class="confirm-card record-delete-card" role="dialog" aria-modal="true" aria-labelledby="record-delete-title">
+        <h3 class="confirm-title" id="record-delete-title">Request record deletion</h3>
+        <p class="confirm-text">Explain why <strong id="record-delete-label"></strong> should be removed. A Super Admin will review your proof.</p>
+        <form method="POST" action="Attendance_records.php" enctype="multipart/form-data" id="record-delete-form">
+            <input type="hidden" name="action" value="request_delete_record">
+            <input type="hidden" name="record_id" id="record-delete-id">
+            <div class="deletion-reason-field">
+                <label for="record-delete-reason">Reason</label>
+                <textarea id="record-delete-reason" name="reason" data-deletion-reason minlength="20" maxlength="255" placeholder="Describe what is wrong with this record and why it should be removed" required aria-describedby="record-delete-reason-guidance record-delete-reason-error"></textarea>
+                <div class="deletion-reason-guidance"><span id="record-delete-reason-guidance">At least 20 characters and 3 words.</span><span class="deletion-reason-count">0 / 255</span></div>
+                <p class="deletion-reason-error" id="record-delete-reason-error" role="alert" hidden></p>
+            </div>
+            <?php $proofInputId = 'record-delete-proof'; $proofFormId = ''; include __DIR__ . '/deletion_proof_field.php'; ?>
+            <div class="confirm-actions">
+                <button type="button" class="confirm-btn confirm-cancel" id="record-delete-cancel">Cancel</button>
+                <button type="submit" class="confirm-btn confirm-reject">Send request</button>
+            </div>
+        </form>
+    </div>
+</div>
+<?php endif; ?>
+
+<div class="confirm-overlay live-scan-modal" id="live-scan-modal" aria-hidden="true">
+    <div class="confirm-card schedule-card" role="dialog" aria-modal="true" aria-labelledby="live-scan-title">
+        <div class="schedule-modal-head">
+            <h3 id="live-scan-title">Add Attendance</h3>
+            <p>Enter a student ID to record attendance for an approved event today.</p>
+        </div>
+        <div class="schedule-view-body">
+            <form id="live-manual-form" autocomplete="off" novalidate>
+            <div class="live-scan-row">
+            <div class="live-latest" id="live-latest">
+                <div class="live-latest-empty" id="live-latest-empty">
+                    <h4>Waiting for a student ID</h4>
+                    <p>Enter a student ID to see the latest attendance here.</p>
+                </div>
+                <div class="live-latest-body" id="live-latest-body" hidden>
+                    <div class="live-latest-photo">
+                        <img id="live-photo" alt="" hidden>
+                        <span class="live-photo-fallback" id="live-photo-fallback">S</span>
+                    </div>
+                    <div class="live-latest-main">
+                        <h4 id="live-full-name"></h4>
+                        <p class="live-user-id" id="live-user-id"></p>
+                        <div class="live-meta-grid">
+                            <div>
+                                <span class="live-label">RFID UID</span>
+                                <strong id="live-rfid">—</strong>
+                            </div>
+                            <div>
+                                <span class="live-label">Department / College</span>
+                                <strong id="live-college">—</strong>
+                                <em id="live-program"></em>
+                            </div>
+                            <div>
+                                <span class="live-label">Event</span>
+                                <strong id="live-event"></strong>
+                                <em id="live-organization"></em>
+                            </div>
+                            <div>
+                                <span class="live-label">Session / Type</span>
+                                <strong id="live-session"></strong>
+                                <span class="type-pill type-in" id="live-type">IN</span>
+                            </div>
+                            <div>
+                                <span class="live-label">Timestamp</span>
+                                <strong id="live-timestamp"></strong>
+                            </div>
+                            <div>
+                                <span class="live-label">Status</span>
+                                <span class="status-pill" id="live-status"></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="live-id-panel">
+                <label class="live-field" for="live-event-id">
+                    <span>Event</span>
+                    <select id="live-event-id" name="event_id" required<?php echo empty($liveEvents) ? ' disabled' : ''; ?>>
+                        <?php if (empty($liveEvents)): ?>
+                            <option value="">No approved event today</option>
+                        <?php else: ?>
+                            <?php foreach ($liveEvents as $eventRow): ?>
+                                <option value="<?php echo (int)$eventRow['id']; ?>"<?php echo (int)$eventRow['id'] === (int)$liveDefaultEventId ? ' selected' : ''; ?>>
+                                    <?php echo htmlspecialchars(liveAttendanceEventOptionLabel($eventRow), ENT_QUOTES, 'UTF-8'); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </select>
+                </label>
+                <label class="live-field" for="live-school-id">
+                    <span>Student ID</span>
+                    <input type="text" id="live-school-id" name="school_id" maxlength="9" placeholder="e.g. 2026-0003" aria-label="Student ID" autocomplete="off">
+                </label>
+
+                <div class="live-preview" id="live-preview" hidden>
+                    <div class="live-preview-row">
+                        <span>Name</span>
+                        <strong id="preview-name">—</strong>
+                    </div>
+                    <div class="live-preview-row">
+                        <span>College</span>
+                        <strong id="preview-college">—</strong>
+                    </div>
+                    <div class="live-preview-row">
+                        <span>Program</span>
+                        <strong id="preview-program">—</strong>
+                    </div>
+                </div>
+
+                <p class="live-form-error" id="live-form-error" hidden></p>
+                <p class="live-form-ok" id="live-form-ok" hidden></p>
+
+                <button type="submit" class="live-record-btn" id="live-record-btn"<?php echo empty($liveEvents) ? ' disabled' : ''; ?>>Record attendance</button>
+            </div>
+            </div>
+            </form>
+
+            <div class="live-recent-wrap">
+                <h4>Recent this event day</h4>
+                <ul class="live-recent-list" id="live-recent-list">
+                    <li class="live-recent-empty" data-empty="1">No attendance has been recorded yet today.</li>
+                </ul>
+            </div>
+
+            <div class="confirm-actions">
+                <button type="button" class="confirm-btn confirm-cancel" id="live-scan-close">Close</button>
+            </div>
+        </div>
+    </div>
+</div>

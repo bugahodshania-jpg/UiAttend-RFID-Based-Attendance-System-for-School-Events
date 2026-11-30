@@ -23,6 +23,11 @@ function ensureAttendanceEventsTable($connect) {
             configured_by_user_id VARCHAR(9) NOT NULL,
             schedule_key CHAR(64) NOT NULL,
             status ENUM('Pending','Approved') NOT NULL DEFAULT 'Pending',
+            requested_by_admin TINYINT(1) NOT NULL DEFAULT 0,
+            review_state ENUM('Pending','Approved','Denied','Cancelled') NOT NULL DEFAULT 'Pending',
+            denial_reason VARCHAR(500) DEFAULT NULL,
+            reviewed_by INT DEFAULT NULL,
+            reviewed_at DATETIME DEFAULT NULL,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             UNIQUE KEY uniq_schedule_key (schedule_key),
@@ -31,6 +36,33 @@ function ensureAttendanceEventsTable($connect) {
             INDEX idx_configured_by (configured_by)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
     );
+    $reviewColumns = [
+        'requested_by_admin' => "TINYINT(1) NOT NULL DEFAULT 0",
+        'review_state' => "ENUM('Pending','Approved','Denied','Cancelled') NOT NULL DEFAULT 'Pending'",
+        'denial_reason' => 'VARCHAR(500) DEFAULT NULL',
+        'reviewed_by' => 'INT DEFAULT NULL',
+        'reviewed_at' => 'DATETIME DEFAULT NULL',
+    ];
+    $existingColumns = [];
+    $res = @mysqli_query($connect, 'SHOW COLUMNS FROM attendance_events');
+    if ($res) {
+        while ($columnRow = mysqli_fetch_assoc($res)) $existingColumns[$columnRow['Field']] = $columnRow['Type'];
+        mysqli_free_result($res);
+    }
+    $migrateLegacyRequests = !isset($existingColumns['requested_by_admin']);
+    foreach ($reviewColumns as $column => $definition) {
+        if (!isset($existingColumns[$column])) {
+            $added = @mysqli_query($connect, "ALTER TABLE attendance_events ADD COLUMN $column $definition");
+            if ($column === 'requested_by_admin') $migrateLegacyRequests = (bool)$added;
+        }
+    }
+    if (isset($existingColumns['review_state']) && strpos($existingColumns['review_state'], "'Cancelled'") === false) {
+        @mysqli_query($connect, "ALTER TABLE attendance_events MODIFY COLUMN review_state ENUM('Pending','Approved','Denied','Cancelled') NOT NULL DEFAULT 'Pending'");
+    }
+    // Existing Admin-created pending schedules were requests before review tracking existed.
+    if ($migrateLegacyRequests) {
+        @mysqli_query($connect, "UPDATE attendance_events e JOIN users u ON u.id = e.configured_by SET e.requested_by_admin = 1 WHERE u.role = 'Admin' AND e.status = 'Pending' AND e.requested_by_admin = 0");
+    }
 }
 
 function attendanceEventNormalizeName($value) {
@@ -79,7 +111,8 @@ function getAttendanceEvent($connect, $id) {
         return null;
     }
     $sql = "SELECT id, event_name, organization_name, event_date, session, attendance_type,
-                   time_start, time_late, time_absent, configured_by, configured_by_user_id, status, created_at
+                   time_start, time_late, time_absent, configured_by, configured_by_user_id, status,
+                   requested_by_admin, review_state, denial_reason, reviewed_by, reviewed_at, created_at
             FROM attendance_events
             WHERE id = ?
             LIMIT 1";
@@ -165,8 +198,10 @@ function listAttendanceEvents($connect) {
         return $rows;
     }
     $sql = "SELECT id, event_name, organization_name, event_date, session, attendance_type,
-                   time_start, time_late, time_absent, configured_by, configured_by_user_id, status, created_at
+                   time_start, time_late, time_absent, configured_by, configured_by_user_id, status,
+                   requested_by_admin, review_state, denial_reason, reviewed_by, reviewed_at, created_at
             FROM attendance_events
+            WHERE requested_by_admin = 0 OR review_state = 'Approved'
             ORDER BY event_date DESC, time_start ASC, id DESC";
     $res = mysqli_query($connect, $sql);
     if ($res) {
@@ -177,6 +212,66 @@ function listAttendanceEvents($connect) {
     return $rows;
 }
 
+function listAttendanceEventRequests($connect, $adminUserId = null) {
+    if (!$connect) return [];
+    $sql = "SELECT id, event_name, organization_name, event_date, session, attendance_type,
+                   time_start, time_late, time_absent, configured_by, configured_by_user_id,
+                   review_state, denial_reason, reviewed_by, reviewed_at, created_at
+            FROM attendance_events
+            WHERE requested_by_admin = 1 AND review_state <> 'Approved'";
+    if ($adminUserId === null) {
+        $sql .= " AND review_state <> 'Cancelled'";
+    } else {
+        $sql .= ' AND configured_by = ' . (int)$adminUserId;
+    }
+    $sql .= ' ORDER BY (review_state = \'Pending\') DESC, created_at DESC, id DESC';
+    $rows = [];
+    $res = mysqli_query($connect, $sql);
+    if ($res) {
+        while ($row = mysqli_fetch_assoc($res)) $rows[] = $row;
+        mysqli_free_result($res);
+    }
+    return $rows;
+}
+
+function cancelAttendanceEventRequest($connect, $id, $adminUserId) {
+    $id = (int)$id;
+    $adminUserId = (int)$adminUserId;
+    if (!$connect || $id <= 0 || $adminUserId <= 0) return ['ok' => false, 'error' => 'missing'];
+    $sql = "UPDATE attendance_events SET review_state = 'Cancelled'
+            WHERE id = ? AND configured_by = ? AND requested_by_admin = 1 AND review_state = 'Pending'";
+    if (!$stmt = mysqli_prepare($connect, $sql)) return ['ok' => false, 'error' => 'save'];
+    mysqli_stmt_bind_param($stmt, 'ii', $id, $adminUserId);
+    $ok = mysqli_stmt_execute($stmt);
+    $changed = mysqli_stmt_affected_rows($stmt);
+    mysqli_stmt_close($stmt);
+    if (!$ok) return ['ok' => false, 'error' => 'save'];
+    return $changed === 1 ? ['ok' => true] : ['ok' => false, 'error' => 'review'];
+}
+
+function reviewAttendanceEventRequest($connect, $id, $decision, $reason, $reviewedBy) {
+    $id = (int)$id;
+    $reviewedBy = (int)$reviewedBy;
+    $reason = trim((string)$reason);
+    if (!$connect || $id <= 0 || $reviewedBy <= 0) return ['ok' => false, 'error' => 'missing'];
+    if (!in_array($decision, ['Approved', 'Denied'], true)) return ['ok' => false, 'error' => 'review'];
+    if ($decision === 'Denied' && ($reason === '' || (function_exists('mb_strlen') ? mb_strlen($reason, 'UTF-8') : strlen($reason)) > 500)) {
+        return ['ok' => false, 'error' => 'reason'];
+    }
+    $status = $decision === 'Approved' ? 'Approved' : 'Pending';
+    $storedReason = $decision === 'Denied' ? $reason : null;
+    $sql = "UPDATE attendance_events
+            SET status = ?, review_state = ?, denial_reason = ?, reviewed_by = ?, reviewed_at = NOW()
+            WHERE id = ? AND requested_by_admin = 1 AND review_state = 'Pending'";
+    if (!$stmt = mysqli_prepare($connect, $sql)) return ['ok' => false, 'error' => 'save'];
+    mysqli_stmt_bind_param($stmt, 'sssii', $status, $decision, $storedReason, $reviewedBy, $id);
+    $ok = mysqli_stmt_execute($stmt);
+    $changed = mysqli_stmt_affected_rows($stmt);
+    mysqli_stmt_close($stmt);
+    if (!$ok) return ['ok' => false, 'error' => 'save'];
+    return $changed === 1 ? ['ok' => true] : ['ok' => false, 'error' => 'review'];
+}
+
 function createAttendanceEvent($connect, array $input) {
     $validated = validateAttendanceEventFields($input);
     if (empty($validated['ok'])) {
@@ -185,6 +280,7 @@ function createAttendanceEvent($connect, array $input) {
     $data = $validated['data'];
     $configuredBy = (int)($input['configured_by'] ?? 0);
     $configuredByUserId = trim((string)($input['configured_by_user_id'] ?? ''));
+    $requestedByAdmin = !empty($input['requested_by_admin']) ? 1 : 0;
     if ($configuredBy <= 0 || $configuredByUserId === '') {
         return ['ok' => false, 'error' => 'configurer'];
     }
@@ -194,14 +290,14 @@ function createAttendanceEvent($connect, array $input) {
 
     $scheduleKey = attendanceEventScheduleKey($data['event_name'], $data['organization_name'], $data['event_date'], $data['session'], $data['attendance_type']);
     $sql = "INSERT INTO attendance_events
-            (event_name, organization_name, event_date, session, attendance_type, time_start, time_late, time_absent, configured_by, configured_by_user_id, schedule_key, status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+            (event_name, organization_name, event_date, session, attendance_type, time_start, time_late, time_absent, configured_by, configured_by_user_id, schedule_key, status, requested_by_admin)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
     $ok = false;
     $errno = 0;
     if ($stmt = mysqli_prepare($connect, $sql)) {
         mysqli_stmt_bind_param(
             $stmt,
-            'ssssssssisss',
+            'ssssssssisssi',
             $data['event_name'],
             $data['organization_name'],
             $data['event_date'],
@@ -213,7 +309,8 @@ function createAttendanceEvent($connect, array $input) {
             $configuredBy,
             $configuredByUserId,
             $scheduleKey,
-            $data['status']
+            $data['status'],
+            $requestedByAdmin
         );
         $ok = mysqli_stmt_execute($stmt);
         $errno = (int)mysqli_stmt_errno($stmt);
@@ -246,9 +343,12 @@ function updateAttendanceEvent($connect, $id, array $input) {
     }
 
     $scheduleKey = attendanceEventScheduleKey($data['event_name'], $data['organization_name'], $data['event_date'], $data['session'], $data['attendance_type']);
+    $reviewSet = !empty($input['requested_by_admin'])
+        ? ", requested_by_admin = 1, review_state = 'Pending', denial_reason = NULL, reviewed_by = NULL, reviewed_at = NULL"
+        : '';
     $sql = "UPDATE attendance_events
             SET event_name = ?, organization_name = ?, event_date = ?, session = ?, attendance_type = ?,
-                time_start = ?, time_late = ?, time_absent = ?, schedule_key = ?, status = ?
+                time_start = ?, time_late = ?, time_absent = ?, schedule_key = ?, status = ?$reviewSet
             WHERE id = ?";
     $ok = false;
     $errno = 0;

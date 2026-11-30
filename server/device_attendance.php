@@ -190,12 +190,12 @@ if (!$student) {
     $error = (string)($saved['error'] ?? '');
     $already = $error === 'already_in' || $error === 'already_out';
     if (empty($saved['ok']) && !$already) {
+        if (function_exists('logSystem')) {
+            logSystem($connect, 0, 'rfid-terminal', 'Device', 'System', 'Attendance punch could not be saved.', 'Failed');
+        }
         deviceAttendanceRespond(deviceAttendanceBasePayload($event, $rfid, false, 'Not Register', 'Not Register', '', 'Could not save', false, $error !== '' ? $error : 'save', $timeLabel));
     }
     $message = $error === 'already_in' ? 'Already signed in' : ($error === 'already_out' ? 'Already signed out' : 'Not Register');
-    if (!empty($saved['ok']) && function_exists('logActivity')) {
-        logActivity($connect, 0, 'rfid-terminal', 'Device', 'System', 'Recorded unregistered RFID ' . $rfid, 'Success');
-    }
     deviceAttendanceRespond(deviceAttendanceBasePayload(
         $event,
         $rfid,
@@ -236,6 +236,9 @@ $result = saveAttendanceRecordPunch($connect, $student, $event, $now, $status);
 $error = (string)($result['error'] ?? '');
 $already = $error === 'already_in' || $error === 'already_out';
 if (empty($result['ok']) && !$already) {
+    if (function_exists('logSystem')) {
+        logSystem($connect, (int)($student['id'] ?? 0), '', (string)($student['role'] ?? ''), 'System', 'Attendance punch could not be saved.', 'Failed');
+    }
     deviceAttendanceRespond(deviceAttendanceBasePayload(
         $event,
         $rfid,
@@ -253,17 +256,6 @@ if (empty($result['ok']) && !$already) {
 $savedStatus = (string)($result['status'] ?? $status);
 $type = (string)($result['type'] ?? $event['attendance_type']);
 $message = $error === 'already_in' ? 'Already signed in' : ($error === 'already_out' ? 'Already signed out' : $savedStatus);
-if (!empty($result['ok']) && function_exists('logActivity')) {
-    logActivity(
-        $connect,
-        (int)($student['id'] ?? 0),
-        'rfid-terminal',
-        'Device',
-        'System',
-        'Recorded ' . $type . ' ' . $savedStatus . ' for ' . attendanceRecordFullName($student),
-        'Success'
-    );
-}
 
 deviceAttendanceRespond(deviceAttendanceBasePayload(
     $event,

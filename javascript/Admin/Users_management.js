@@ -55,7 +55,7 @@ document.addEventListener('DOMContentLoaded', function(){
     });
   }
 
-  // Role filter dropdown + Staging + User ID search + Pagination
+  // Role filter dropdown + Staging + account search + Pagination
   (function initUserFilters(){
     var roleFilter = document.getElementById('role-filter');
     var statusFilter = document.getElementById('status-filter');
@@ -82,8 +82,8 @@ document.addEventListener('DOMContentLoaded', function(){
     }
 
     function roleBucket(role) {
-      if (roleFilter.querySelector('option[value="' + role + '"]')) return role;
-      return 'User';
+      var bucket = role === 'Student' ? 'User' : role;
+      return roleFilter.querySelector('option[value="' + bucket + '"]') ? bucket : null;
     }
 
     function matchesView(isStaging) {
@@ -91,7 +91,7 @@ document.addEventListener('DOMContentLoaded', function(){
     }
 
     function matchesRole(role) {
-      return activeRole === 'All' || role === activeRole;
+      return activeRole === 'All' || (role === 'Student' ? 'User' : role) === activeRole;
     }
 
     function matchesStatus(status) {
@@ -115,7 +115,7 @@ document.addEventListener('DOMContentLoaded', function(){
         var role = rows[i].getAttribute('data-role');
         if (role === 'SuperAdmin') counts.SuperAdmin++;
         else if (role === 'Admin') counts.Admin++;
-        else counts.User++;
+        else if (role === 'User' || role === 'Student') counts.User++;
       }
       return counts;
     }
@@ -145,7 +145,7 @@ document.addEventListener('DOMContentLoaded', function(){
         if (activeStatus !== 'All' && rowStatus !== activeStatus) continue;
         counts.All++;
         var bucket = roleBucket(rows[i].getAttribute('data-role'));
-        if (typeof counts[bucket] === 'number') counts[bucket]++;
+        if (bucket && typeof counts[bucket] === 'number') counts[bucket]++;
       }
       return counts;
     }
@@ -201,7 +201,7 @@ document.addEventListener('DOMContentLoaded', function(){
       stagingTab.classList.toggle('is-back', stagingOnly);
       stagingTab.setAttribute('aria-pressed', stagingOnly ? 'true' : 'false');
       if (stagingOnly) {
-        if (labelEl) labelEl.textContent = 'Registered';
+        if (labelEl) labelEl.textContent = 'Users Accounts';
         stagingTab.setAttribute('title', 'Show accounts that are not in staging');
         if (countEl) countEl.hidden = true;
       } else {
@@ -214,17 +214,33 @@ document.addEventListener('DOMContentLoaded', function(){
       }
     }
 
+    function normalizeSearch(value) {
+      return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/\s+/g, ' ').trim().toLowerCase();
+    }
+
     function getFilteredRows() {
-      var q = query.trim().toLowerCase();
+      var q = normalizeSearch(query);
+      var nameTerms = q.replace(/[,.]/g, ' ').split(' ').filter(Boolean);
       var matched = [];
       for (var i = 0; i < rows.length; i++) {
         var rowRole = rows[i].getAttribute('data-role');
-        var rowId = (rows[i].getAttribute('data-user-id') || '').toLowerCase();
+        var firstName = rows[i].getAttribute('data-first-name') || '';
+        var middleName = rows[i].getAttribute('data-middle-name') || '';
+        var lastName = rows[i].getAttribute('data-last-name') || '';
+        var extensionName = rows[i].getAttribute('data-extension-name') || '';
+        var fullName = [firstName, middleName, lastName, extensionName].filter(Boolean).join(' ');
+        var shortName = [firstName, lastName].filter(Boolean).join(' ');
+        var username = rows[i].getAttribute('data-username') || '';
+        var nameText = normalizeSearch([fullName, shortName].join(' '));
+        var searchText = normalizeSearch([rows[i].getAttribute('data-user-id') || '', username, '@' + username,
+          rows[i].getAttribute('data-email') || '', fullName, shortName].join(' '));
         var rowStatus = rows[i].getAttribute('data-account-status') || '';
         var isStaging = isStagingStatus(rowStatus);
         var matchView = matchesView(isStaging) && matchesRole(rowRole) && matchesStatus(rowStatus);
-        var matchId = (q === '') || (rowId.indexOf(q) !== -1);
-        if (matchView && matchId) matched.push(rows[i]);
+        var matchSearch = q === '' || searchText.indexOf(q) !== -1 ||
+          (nameTerms.length > 0 && nameTerms.every(function(term) { return nameText.indexOf(term) !== -1; }));
+        if (matchView && matchSearch) matched.push(rows[i]);
       }
       return matched;
     }
@@ -459,23 +475,6 @@ document.addEventListener('DOMContentLoaded', function() {
     return true;
   }
 
-  function validateEditRfid() {
-    var input = document.getElementById('edit-rfid-uid');
-    if (!input) return true;
-    var value = String(input.value || '').replace(/\s+/g, '').toUpperCase();
-    input.value = value;
-    if (!value) {
-      clearEditError('edit-rfid-uid');
-      return true;
-    }
-    if (!/^[A-Z0-9]{8,20}$/.test(value)) {
-      showEditError('edit-rfid-uid', 'RFID UID must be 8–20 letters or numbers, with no spaces.');
-      return false;
-    }
-    clearEditError('edit-rfid-uid');
-    return true;
-  }
-
   function validateEditId() {
     var input = document.getElementById('edit-userid-display');
     if (!input) return true;
@@ -611,13 +610,8 @@ document.addEventListener('DOMContentLoaded', function() {
   var editForm = document.getElementById('edit-form');
   if (editForm) {
     editForm.addEventListener('submit', function(e) {
-      var ok = validateEditId() & validateEditUsername() & validateEditEmail() & validateEditRfid() & validateEditRequired('edit-first-name', 'First Name') & validateEditLetters('edit-first-name', 'First Name') & validateEditRequired('edit-last-name', 'Last Name') & validateEditLetters('edit-last-name', 'Last Name') & validateEditLetters('edit-middle-name', 'Middle Name') & validateEditLetters('edit-extension-name', 'Extension Name') & validateEditDob() & validateEditRequired('edit-street', 'Purok / Street') & validateEditRequired('edit-barangay', 'Barangay') & validateEditRequired('edit-city', 'City / Municipality') & validateEditRequired('edit-province', 'Province') & validateEditZip();
-      var ageInput = document.getElementById('edit-age');
-      if (ageInput && ageInput.value !== '' && parseInt(ageInput.value) < 18) {
-        showEditError('edit-dob', 'User must be at least 18 years old');
-        ok = false;
-      }
-      if (!ok) e.preventDefault();
+      e.preventDefault();
+      requirePassword('edit-form');
     });
   }
 
@@ -655,7 +649,7 @@ document.addEventListener('DOMContentLoaded', function() {
   // Strip toast query params from the URL so reloads don't re-show the message
   if (window.history && window.history.replaceState) {
     var url = new URL(window.location.href);
-    ['blocked', 'requested', 'added', 'updated', 'unauthorized', 'setup', 'setup_mail'].forEach(function(key) {
+    ['blocked', 'requested', 'added', 'updated', 'unauthorized', 'setup_mail'].forEach(function(key) {
       if (url.searchParams.has(key)) url.searchParams.delete(key);
     });
     var cleaned = url.search.toString();
@@ -667,8 +661,13 @@ function openReasonModal() {
   var modal = document.getElementById('reason-modal');
   var textarea = document.getElementById('reason-input');
   var confirmBtn = document.getElementById('reason-confirm');
+  var proof = document.getElementById('delete-proof');
   if (!modal) return;
-  if (textarea) textarea.value = '';
+  if (textarea) {
+    textarea.value = '';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  if (proof) proof.closest('[data-proof-upload]').dispatchEvent(new Event('proof:reset'));
   if (confirmBtn) confirmBtn.disabled = true;
   modal.classList.add('open');
   modal.setAttribute('aria-hidden', 'false');
@@ -684,8 +683,9 @@ function closeReasonModal() {
 
 function submitDeleteRequest() {
   var textarea = document.getElementById('reason-input');
+  var proof = document.getElementById('delete-proof');
   var hidden = document.getElementById('delete-reason');
-  if (!textarea || !hidden || !textarea.value.trim()) return;
+  if (!textarea || !hidden || !window.deletionReasonIsValid(textarea.value) || !proof || !proof.files.length || proof.dataset.valid === 'false') return;
   hidden.value = textarea.value.trim();
   closeReasonModal();
   requirePassword('delete-form');
@@ -695,11 +695,14 @@ document.addEventListener('DOMContentLoaded', function() {
   var reasonTextarea = document.getElementById('reason-input');
   var reasonConfirm = document.getElementById('reason-confirm');
   var reasonCancel = document.getElementById('reason-cancel');
-  if (reasonTextarea) {
-    reasonTextarea.addEventListener('input', function() {
-      if (reasonConfirm) reasonConfirm.disabled = !reasonTextarea.value.trim();
-    });
+  var proof = document.getElementById('delete-proof');
+  function updateReasonConfirm() {
+    if (reasonConfirm) reasonConfirm.disabled = !window.deletionReasonIsValid(reasonTextarea.value) || !proof.files.length || proof.dataset.valid === 'false';
   }
+  if (reasonTextarea) {
+    reasonTextarea.addEventListener('input', updateReasonConfirm);
+  }
+  if (proof) proof.addEventListener('change', updateReasonConfirm);
   if (reasonConfirm) reasonConfirm.addEventListener('click', submitDeleteRequest);
   if (reasonCancel) reasonCancel.addEventListener('click', closeReasonModal);
 });
@@ -743,6 +746,7 @@ function closePwdModal() {
 }
 
 function requirePassword(formId) {
+  if (formId === 'edit-form' && window.validateEditInformation && !window.validateEditInformation()) return;
   var pwdModal = document.getElementById('pwd-modal');
   var input = document.getElementById('pwd-input');
   var err = document.getElementById('pwd-error');
@@ -868,7 +872,8 @@ function openViewModal(row) {
   function roleLabel(role) {
     if (role === 'SuperAdmin') return 'Super Admin';
     if (role === 'Admin') return 'Admin';
-    return 'User';
+    if (role === 'User' || role === 'Student') return 'Student';
+    return role;
   }
 
   var firstName = getAttr('first-name');
@@ -934,7 +939,8 @@ function openEditModal(row) {
 
   document.getElementById('edit-id').value = row.getAttribute('data-id') || '';
   document.getElementById('edit-userid-display').value = getAttr('user-id') || '';
-  document.getElementById('edit-role-display').value = getAttr('role') || '';
+  var currentRole = getAttr('role') || '';
+  document.getElementById('edit-role-display').value = currentRole === 'Student' ? 'User' : currentRole;
   document.getElementById('edit-username-display').value = getAttr('username') || '';
   document.getElementById('edit-first-name').value = getAttr('first-name');
   document.getElementById('edit-middle-name').value = getAttr('middle-name');
@@ -944,13 +950,12 @@ function openEditModal(row) {
   document.getElementById('edit-dob').value = getAttr('dob') || '';
   document.getElementById('edit-age').value = getAttr('age') || '';
   document.getElementById('edit-email').value = getAttr('email');
-  var editRfid = document.getElementById('edit-rfid-uid');
-  if (editRfid) editRfid.value = getAttr('rfid-uid');
   document.getElementById('edit-street').value = getAttr('street');
   document.getElementById('edit-barangay').value = getAttr('barangay');
   document.getElementById('edit-city').value = getAttr('city');
   document.getElementById('edit-province').value = getAttr('province');
   document.getElementById('edit-zip').value = getAttr('zip');
+  if (window.captureEditInformationValues) window.captureEditInformationValues();
 
   modal.classList.add('open');
   modal.setAttribute('aria-hidden', 'false');

@@ -27,7 +27,13 @@ function orgCheckCsrf() { if (($_SERVER['REQUEST_METHOD']??'GET')!=='POST' || !h
 function orgEmailVerified(array $u){return !empty($u['email_verified'])&&strtolower($u['verified_email']??'')===strtolower($u['email']??'');}
 function orgActor($db) {
     $id=(int)($_SESSION['auth_user_id']??0); if (!$id) return null;
- if(PHP_SAPI!=='cli' && !orgOne($db,'SELECT user_id FROM user_sessions WHERE user_id=? AND is_active=1 AND session_token=? AND expires_at>NOW()',[$id,(string)($_SESSION['auth_session_token']??'')]))return null;
+ if(PHP_SAPI!=='cli') {
+    $max=function_exists('portalSessionMaxSeconds')?portalSessionMaxSeconds((string)($_SESSION['auth_role']??'')):0;
+    $sql='SELECT user_id FROM user_sessions WHERE user_id=? AND is_active=1 AND session_token=? AND expires_at>NOW()';
+    $args=[$id,(string)($_SESSION['auth_session_token']??'')];
+    if($max>0){$sql.=' AND created_at>DATE_SUB(NOW(), INTERVAL ? SECOND)';$args[]=$max;}
+    if(!orgOne($db,$sql,$args))return null;
+ }
     $u=orgOne($db,'SELECT * FROM users WHERE id=?',[$id]);
     if (!$u || trim($u['first_name']??'')===''||trim($u['last_name']??'')===''||!$u['is_active'] || $u['is_blocked'] || $u['approval_status']!=='Approved') return null;
     if (in_array($u['role'],['Admin','SuperAdmin','User'],true) && (!orgEmailVerified($u) || $u['setup_required'] || $u['must_change_password'])) return null;
@@ -110,9 +116,18 @@ function orgLegacyGuard($db) {
  if(!empty($_SESSION['auth_user_id'])&&!in_array($page,$wizard,true)&&$page!=='login.php'){
   $actor=orgActor($db);
   if(!$actor){
-    if(($_SESSION['auth_role']??'')==='SuperAdmin'&&!empty($_SESSION['sa_session_token'])&&function_exists('releaseSuperAdminSession'))releaseSuperAdminSession($db,(int)$_SESSION['auth_user_id'],(string)$_SESSION['sa_session_token'],'access-changed');
-    unset($_SESSION['auth_user_id'],$_SESSION['auth_username'],$_SESSION['auth_role'],$_SESSION['auth_session_token'],$_SESSION['sa_session_token']);
-    if(strpos($script,'/views/')!==false&&($_SERVER['REQUEST_METHOD']??'GET')==='GET'){header('Location: /UiAttend/views/login.php?error=session_expired');exit;}
+    $expiredUserId=(int)($_SESSION['auth_user_id']??0);
+    $expiredUsername=(string)($_SESSION['auth_username']??'');
+    $expiredRole=(string)($_SESSION['auth_role']??'');
+    $expiredToken=(string)($_SESSION['auth_session_token']??'');
+    $sessionRow=$expiredUserId>0?orgOne($db,'SELECT expires_at FROM user_sessions WHERE user_id=? AND session_token=? LIMIT 1',[$expiredUserId,$expiredToken]):null;
+    $sessionExpired=$sessionRow&&strtotime((string)$sessionRow['expires_at'])<=time();
+    if($expiredRole==='SuperAdmin'&&!empty($_SESSION['sa_session_token'])&&function_exists('releaseSuperAdminSession'))releaseSuperAdminSession($db,$expiredUserId,(string)$_SESSION['sa_session_token'],'access-changed');
+    unset($_SESSION['auth_user_id'],$_SESSION['auth_username'],$_SESSION['auth_role'],$_SESSION['auth_session_token'],$_SESSION['auth_started_at'],$_SESSION['sa_session_token']);
+    if(strpos($script,'/views/')!==false&&($_SERVER['REQUEST_METHOD']??'GET')==='GET'){
+      if($sessionExpired&&function_exists('logSystem'))logSystem($db,$expiredUserId,$expiredUsername,$expiredRole,'Session','Login session expired and the user was returned to the sign-in page.','Success');
+      header('Location: /UiAttend_system/views/login.php?error=session_expired');exit;
+    }
     http_response_code(401);exit('Your session expired or account access changed. Please sign in again.');
    }
   if(strpos($script,'/views/SuperAdmin/')!==false&&$actor['role']!=='SuperAdmin'){http_response_code(403);exit('Super Admin access required.');}

@@ -64,6 +64,40 @@ function showAnswersBlockError(message) {
   var step = params.get('step') || (document.getElementById('recover-otp-form') ? 'otp' : (document.getElementById('recover-answers-form') ? 'questions' : 'email'));
   var error = params.get('error');
 
+  function showRecoveryAccessModal(status) {
+    var modal = document.getElementById('recovery-blocked-modal');
+    var close = document.getElementById('recovery-blocked-close');
+    if (!modal || !close) return;
+    var title = document.getElementById('recovery-blocked-title');
+    var message = document.getElementById('recovery-blocked-message');
+    var icon = modal.querySelector('.recovery-blocked-icon i');
+    if (status === 'pending') {
+      if (title) title.textContent = 'Account waiting for approval';
+      if (message) message.textContent = 'Your account is waiting for Super Admin approval. You cannot reset your password until it is approved.';
+      if (icon) icon.className = 'fa-solid fa-hourglass-half';
+      modal.classList.add('recovery-blocked-overlay--pending');
+    } else if (status === 'rejected') {
+      if (title) title.textContent = 'Registration not approved';
+      if (message) message.textContent = 'Your registration was rejected. You cannot reset this account’s password. Please contact the administrator.';
+      if (icon) icon.className = 'fa-solid fa-circle-xmark';
+    }
+    var identifier = document.getElementById('identifier');
+    if (identifier) identifier.value = '';
+    modal.hidden = false;
+    function dismiss() {
+      modal.hidden = true;
+      if (identifier) identifier.focus();
+    }
+    close.addEventListener('click', dismiss);
+    modal.addEventListener('click', function(event) {
+      if (event.target === modal) dismiss();
+    });
+    document.addEventListener('keydown', function(event) {
+      if (event.key === 'Escape' && !modal.hidden) dismiss();
+    });
+    close.focus();
+  }
+
   if (step !== 'otp') {
     sessionStorage.removeItem('uiattend_password_reset_ready');
   }
@@ -135,6 +169,8 @@ function showAnswersBlockError(message) {
     setIdentifierError('No account found. Check your ID Number or Username and try again.');
   } else if (error === 'no_questions') {
     setIdentifierError('This account has no security questions set up. Contact support to recover it.');
+  } else if (error === 'blocked' || error === 'pending' || error === 'rejected') {
+    showRecoveryAccessModal(error);
   }
 
   // Show the error only once: remove it from the URL so reloads don't re-display it

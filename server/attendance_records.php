@@ -156,7 +156,7 @@ function attendanceRecordTypes(array $row) {
     return $types;
 }
 
-function listAttendanceRecords($connect) {
+function listAttendanceRecords($connect, $includeAllRecords = false) {
     if (!$connect) {
         return [];
     }
@@ -186,7 +186,7 @@ function listAttendanceRecords($connect) {
             FROM attendance_records r
             LEFT JOIN users u ON u.id = r.user_id
             LEFT JOIN user_school_info s ON s.user_id = r.user_id
-            WHERE 1=1 " . attendanceAdminScopeSql($connect, 'r', 's', 'u') . " ORDER BY r.event_date DESC, r.session ASC, r.public_user_id ASC, r.id DESC";
+            WHERE 1=1 " . ($includeAllRecords ? '' : attendanceAdminScopeSql($connect, 'r', 's', 'u')) . " ORDER BY r.event_date DESC, r.session ASC, r.public_user_id ASC, r.id DESC";
     $rows = [];
     $res = @mysqli_query($connect, $sql);
     if ($res) {

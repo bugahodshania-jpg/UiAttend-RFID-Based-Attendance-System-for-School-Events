@@ -45,12 +45,16 @@ function activityOs($ua) {
  * @param int|null    $userId     Acting user's users.id (null when unknown)
  * @param string|null $username   Acting username (or attempted username)
  * @param string|null $role       Acting user's role ('SuperAdmin','Admin','User')
- * @param string      $type       Category: Login, Logout, Registration, Account, Security, System
+ * @param string      $type       Category: Login, Logout, Registration, Account, Security, Profile
  * @param string|null $desc       Human-readable description
  * @param string      $status     'Success' or 'Failed'
  */
 function logActivity($connect, $userId, $username, $role, $type, $desc, $status = 'Success') {
     if (!$connect) return;
+    if ($type === 'System' && function_exists('logSystem')) {
+        logSystem($connect, $userId, $username, $role, 'System', $desc, $status);
+        return;
+    }
     $userAgent = isset($_SERVER['HTTP_USER_AGENT']) ? (string)$_SERVER['HTTP_USER_AGENT'] : '';
     $ip        = isset($_SERVER['REMOTE_ADDR']) ? (string)$_SERVER['REMOTE_ADDR'] : '';
     if ($ip === '::1') { $ip = '127.0.0.1'; }

@@ -8,6 +8,11 @@ if ($userId > 0) {
         require_once __DIR__ . '/db.php';
         if (!empty($connect) && ($connect instanceof mysqli)) {
             if (@mysqli_ping($connect)) {
+                $uName = isset($_SESSION['auth_username']) ? (string)$_SESSION['auth_username'] : '';
+                $uRole = isset($_SESSION['auth_role']) ? (string)$_SESSION['auth_role'] : 'User';
+                if ($uRole === 'SuperAdmin' && function_exists('releaseSuperAdminSession')) {
+                    releaseSuperAdminSession($connect, $userId, (string)($_SESSION['sa_session_token'] ?? ''), 'logout');
+                }
                 $sql = "UPDATE user_sessions
                         SET session_token = NULL, is_active = 0, expires_at = NOW()
                         WHERE user_id = ?";
@@ -15,11 +20,6 @@ if ($userId > 0) {
                     @mysqli_stmt_bind_param($stmt, 'i', $userId);
                     @mysqli_stmt_execute($stmt);
                     @mysqli_stmt_close($stmt);
-                }
-                $uName = isset($_SESSION['auth_username']) ? (string)$_SESSION['auth_username'] : '';
-                $uRole = isset($_SESSION['auth_role']) ? (string)$_SESSION['auth_role'] : 'User';
-                if ($uRole === 'SuperAdmin' && function_exists('releaseSuperAdminSession')) {
-                    releaseSuperAdminSession($connect, $userId, (string)($_SESSION['sa_session_token'] ?? ''), 'logout');
                 }
                 if (function_exists('resetFirstLoginToEmailVerification')) {
                     resetFirstLoginToEmailVerification($connect, $userId);
@@ -45,6 +45,6 @@ if (isset($_COOKIE['session_token'])) {
     setcookie('session_token', '', time() - 3600, '/');
 }
 
-header('Location: ../views/login.php');
+header('Location: ../views/login.php' . (isset($_GET['timeout']) ? '?error=session_expired' : ''));
 exit();
 ?>

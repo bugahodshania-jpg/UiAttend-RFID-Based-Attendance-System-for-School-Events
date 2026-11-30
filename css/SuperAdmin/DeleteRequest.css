@@ -1618,6 +1618,12 @@ img { max-width: 100%; display: block; }
   line-height: 1.5;
 }
 
+.view-value[hidden] { display: none; }
+#dr-view-proof-wrap:not([hidden]) { display: block; }
+#dr-view-proof-thumb { margin-top: 10px; }
+.dr-proof-link { display: block; margin: 0 0 18px; font-size: 0.82rem; color: #2563eb; text-align: left; }
+.dr-proof-link[hidden] { display: none; }
+
 .view-card .confirm-actions {
   justify-content: flex-end;
   padding: 14px 24px;

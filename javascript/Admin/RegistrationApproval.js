@@ -287,8 +287,13 @@ function openReasonModal() {
   var modal = document.getElementById('reason-modal');
   var textarea = document.getElementById('reason-input');
   var confirmBtn = document.getElementById('reason-confirm');
+  var proof = document.getElementById('delete-proof');
   if (!modal) return;
-  if (textarea) textarea.value = '';
+  if (textarea) {
+    textarea.value = '';
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+  if (proof) proof.closest('[data-proof-upload]').dispatchEvent(new Event('proof:reset'));
   if (confirmBtn) confirmBtn.disabled = true;
   modal.classList.add('open');
   modal.setAttribute('aria-hidden', 'false');
@@ -304,8 +309,9 @@ function closeReasonModal() {
 
 function submitDeleteRequest() {
   var textarea = document.getElementById('reason-input');
+  var proof = document.getElementById('delete-proof');
   var hidden = document.getElementById('delete-reason');
-  if (!textarea || !hidden || !textarea.value.trim()) return;
+  if (!textarea || !hidden || !window.deletionReasonIsValid(textarea.value) || !proof || !proof.files.length || proof.dataset.valid === 'false') return;
   hidden.value = textarea.value.trim();
   closeReasonModal();
   requirePassword('request-delete-form');
@@ -315,11 +321,14 @@ document.addEventListener('DOMContentLoaded', function() {
   var reasonTextarea = document.getElementById('reason-input');
   var reasonConfirm = document.getElementById('reason-confirm');
   var reasonCancel = document.getElementById('reason-cancel');
-  if (reasonTextarea) {
-    reasonTextarea.addEventListener('input', function() {
-      if (reasonConfirm) reasonConfirm.disabled = !reasonTextarea.value.trim();
-    });
+  var proof = document.getElementById('delete-proof');
+  function updateReasonConfirm() {
+    if (reasonConfirm) reasonConfirm.disabled = !window.deletionReasonIsValid(reasonTextarea.value) || !proof.files.length || proof.dataset.valid === 'false';
   }
+  if (reasonTextarea) {
+    reasonTextarea.addEventListener('input', updateReasonConfirm);
+  }
+  if (proof) proof.addEventListener('change', updateReasonConfirm);
   if (reasonConfirm) reasonConfirm.addEventListener('click', submitDeleteRequest);
   if (reasonCancel) reasonCancel.addEventListener('click', closeReasonModal);
 });

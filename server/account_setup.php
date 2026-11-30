@@ -5,7 +5,7 @@ function ensureAccountSetupColumns($connect) {
         return;
     }
     $done = true;
-    foreach (['must_change_password', 'setup_required', 'email_verified'] as $col) {
+    foreach (['must_change_password', 'setup_required', 'email_verified', 'post_setup_otp'] as $col) {
         $res = @mysqli_query($connect, "SHOW COLUMNS FROM users LIKE '" . $col . "'");
         $missing = $res && mysqli_num_rows($res) === 0;
         if ($res instanceof mysqli_result) {
@@ -67,6 +67,66 @@ function placeholderPasswordHash() {
     return hashPasswordForStorage(bin2hex(random_bytes(32)));
 }
 
+function generateTemporaryAccountPassword() {
+    $groups = [
+        'ABCDEFGHJKLMNPQRSTUVWXYZ',
+        'abcdefghijkmnopqrstuvwxyz',
+        '23456789',
+        '!@#$%'
+    ];
+    $all = implode('', $groups);
+    $characters = [];
+    foreach ($groups as $group) {
+        $characters[] = $group[random_int(0, strlen($group) - 1)];
+    }
+    while (count($characters) < 16) {
+        $characters[] = $all[random_int(0, strlen($all) - 1)];
+    }
+    for ($i = count($characters) - 1; $i > 0; $i--) {
+        $j = random_int(0, $i);
+        [$characters[$i], $characters[$j]] = [$characters[$j], $characters[$i]];
+    }
+    return implode('', $characters);
+}
+
+function expectedNewAccountTemporaryPassword($username, $month = '') {
+    if (!preg_match('/^([a-z]+)_([a-z]+)$/', (string)$username, $parts)) {
+        return '';
+    }
+    $month = $month === '' ? date('m') : (string)$month;
+    if (!preg_match('/^(0[1-9]|1[0-2])$/', $month)) {
+        return '';
+    }
+    return ucfirst($parts[1]) . '_' . ucfirst($parts[2]) . $month;
+}
+
+function reissueTemporaryAccountPassword($connect, $userId) {
+    $userId = (int)$userId;
+    if (!$connect || $userId <= 0) return null;
+    $user = null;
+    if ($stmt = mysqli_prepare($connect, "SELECT username, role, setup_required FROM users WHERE id = ? LIMIT 1")) {
+        mysqli_stmt_bind_param($stmt, 'i', $userId);
+        mysqli_stmt_execute($stmt);
+        $res = mysqli_stmt_get_result($stmt);
+        $user = $res ? mysqli_fetch_assoc($res) : null;
+        mysqli_stmt_close($stmt);
+    }
+    if (!$user || !in_array($user['role'], ['Admin', 'SuperAdmin'], true) || (int)$user['setup_required'] !== 1) return null;
+    $temporaryPassword = generateTemporaryAccountPassword();
+    $hash = hashPasswordForStorage($temporaryPassword);
+    if (!$stmt = mysqli_prepare($connect, "UPDATE users SET password_hash = ?, must_change_password = 1, email_verified = 0, updated_at = NOW() WHERE id = ?")) return null;
+    mysqli_stmt_bind_param($stmt, 'si', $hash, $userId);
+    $saved = mysqli_stmt_execute($stmt);
+    mysqli_stmt_close($stmt);
+    if (!$saved) return null;
+    invalidateAllAccountSetupTokensForUser($connect, $userId);
+    if (function_exists('invalidateUserLoginSessions')) invalidateUserLoginSessions($connect, $userId);
+    if (function_exists('logActivity') && session_status() === PHP_SESSION_ACTIVE) {
+        logActivity($connect, (int)($_SESSION['auth_user_id'] ?? 0), (string)($_SESSION['auth_username'] ?? ''), (string)($_SESSION['auth_role'] ?? ''), 'Security', 'Reissued a temporary password for @' . $user['username'], 'Success');
+    }
+    return ['username' => (string)$user['username'], 'password' => $temporaryPassword, 'role' => (string)$user['role']];
+}
+
 function uiattendPublicBaseUrl() {
     $configured = '';
     if (defined('UIATTEND_PUBLIC_URL')) {
@@ -103,6 +163,79 @@ function accountSetupLinkUrl($plainToken) {
     return uiattendPublicBaseUrl() . '/views/setup_password.php?token=' . rawurlencode((string)$plainToken);
 }
 
+function accountSetupLoginLinkUrl() {
+    return uiattendPublicBaseUrl() . '/views/login.php';
+}
+
+function userRequiresPostSetupOtp($connect, $userId) {
+    $userId = (int)$userId;
+    if (!$connect || $userId <= 0) {
+        return false;
+    }
+    ensureAccountSetupColumns($connect);
+    $required = false;
+    if ($stmt = @mysqli_prepare($connect, "SELECT IFNULL(post_setup_otp, 0) AS post_setup_otp FROM users WHERE id = ? LIMIT 1")) {
+        @mysqli_stmt_bind_param($stmt, 'i', $userId);
+        @mysqli_stmt_execute($stmt);
+        $res = @mysqli_stmt_get_result($stmt);
+        $row = $res ? @mysqli_fetch_assoc($res) : null;
+        $required = $row && (int)$row['post_setup_otp'] === 1;
+        @mysqli_stmt_close($stmt);
+    }
+    return $required;
+}
+
+function setPostSetupOtpRequired($connect, $userId, $required) {
+    $userId = (int)$userId;
+    if (!$connect || $userId <= 0) {
+        return false;
+    }
+    ensureAccountSetupColumns($connect);
+    $value = $required ? 1 : 0;
+    if (!$stmt = @mysqli_prepare($connect, "UPDATE users SET post_setup_otp = ?, updated_at = NOW() WHERE id = ?")) {
+        return false;
+    }
+    @mysqli_stmt_bind_param($stmt, 'ii', $value, $userId);
+    $ok = @mysqli_stmt_execute($stmt);
+    @mysqli_stmt_close($stmt);
+    return (bool)$ok;
+}
+
+function provisionAccountCredentialsEmail($connect, $userId, $publicUserId, $email, $username, $role, $temporaryPassword) {
+    require_once __DIR__ . '/send_otp_mail.php';
+    if (!function_exists('send_temporary_credentials_email')) {
+        return false;
+    }
+    $sent = send_temporary_credentials_email(
+        $email,
+        $publicUserId,
+        $username,
+        $temporaryPassword,
+        accountSetupLoginLinkUrl()
+    );
+    if (function_exists('logSystemEmail')) {
+        logSystemEmail($connect, (int)$userId, (string)$username, (string)$role, 'Account credentials', (string)$email, (bool)$sent);
+    }
+    return (bool)$sent;
+}
+
+function notifyRegistrationApproved($connect, $targetEmail, $targetName, $targetUsername, $actorId, $actorName, $actorRole) {
+    require_once __DIR__ . '/send_otp_mail.php';
+    $sent = false;
+    if (function_exists('send_registration_approved_email')) {
+        $sent = (bool)send_registration_approved_email(
+            $targetEmail,
+            $targetName,
+            $targetUsername,
+            accountSetupLoginLinkUrl()
+        );
+    }
+    if (function_exists('logSystemEmail')) {
+        logSystemEmail($connect, (int)$actorId, (string)$actorName, (string)$actorRole, 'Account approval', (string)$targetEmail, $sent);
+    }
+    return $sent;
+}
+
 function accountSetupTokenHash($plainToken) {
     $plainToken = trim((string)$plainToken);
     if ($plainToken === '') {
@@ -125,7 +258,11 @@ function expireUnusedAccountSetupTokens($connect, $userId) {
     )) {
         @mysqli_stmt_bind_param($stmt, 'i', $userId);
         @mysqli_stmt_execute($stmt);
+        $cleared = @mysqli_stmt_affected_rows($stmt);
         @mysqli_stmt_close($stmt);
+        if ($cleared > 0 && function_exists('logSystem')) {
+            logSystem($connect, $userId, '', '', 'Session', 'Unused account-setup links were cleared.', 'Success');
+        }
     }
 }
 
@@ -237,6 +374,18 @@ function lookupValidSetupToken($connect, $plainToken) {
         $stillValid = (bool)($res && @mysqli_fetch_assoc($res));
         @mysqli_stmt_close($stmt);
         if (!$stillValid) {
+            if (function_exists('logSystemOnce')) {
+                logSystemOnce(
+                    $connect,
+                    'setup-link-' . (int)$row['id'],
+                    (int)($row['user_id'] ?? 0),
+                    (string)($row['username'] ?? ''),
+                    (string)($row['role'] ?? ''),
+                    'Session',
+                    'Account-setup link expired.',
+                    'Success'
+                );
+            }
             return null;
         }
     } else {
@@ -356,12 +505,18 @@ function sendAccountSetupInvite($connect, $userId, $respectCooldown = false) {
 
     $plain = issueAccountSetupToken($connect, $userId);
     if ($plain === '') {
+        if (function_exists('logSystemEmail')) {
+            logSystemEmail($connect, $userId, $username, '', 'Account-setup link', $email, false);
+        }
         return ['ok' => false, 'sent' => false, 'rate_limited' => false];
     }
 
     require_once __DIR__ . '/send_otp_mail.php';
     $link = accountSetupLinkUrl($plain);
     $sent = send_account_setup_email($email, $username, $link);
+    if (function_exists('logSystemEmail')) {
+        logSystemEmail($connect, $userId, $username, '', 'Account-setup link', $email, (bool)$sent);
+    }
     return ['ok' => $sent, 'sent' => $sent, 'rate_limited' => false];
 }
 
@@ -381,7 +536,18 @@ function requestAccountSetupLinkByEmail($connect, $email) {
         @mysqli_stmt_close($stmt);
     }
     if ($userId > 0) {
-        sendAccountSetupInvite($connect, $userId, true);
+        $role = '';
+        if ($stmt = @mysqli_prepare($connect, "SELECT role FROM users WHERE id = ? LIMIT 1")) {
+            @mysqli_stmt_bind_param($stmt, 'i', $userId);
+            @mysqli_stmt_execute($stmt);
+            $res = @mysqli_stmt_get_result($stmt);
+            if ($res && ($row = @mysqli_fetch_assoc($res))) $role = (string)$row['role'];
+            @mysqli_stmt_close($stmt);
+        }
+        // Accounts provisioned with a temporary password have no setup token to resend.
+        if (!in_array($role, ['Admin', 'SuperAdmin'], true) || userNeedsSetupLinkToLogin($connect, $userId)) {
+            sendAccountSetupInvite($connect, $userId, true);
+        }
     }
     return true;
 }
@@ -422,12 +588,10 @@ function activateAuthSessionAfterSetup($connect, $userId, $username, $role) {
     session_regenerate_id(true);
     $newToken = bin2hex(random_bytes(24));
     $_SESSION['auth_session_token'] = $newToken;
-    $idleSeconds = ($role === 'SuperAdmin' && function_exists('superAdminSessionIdleSeconds'))
-        ? superAdminSessionIdleSeconds()
-        : 86400;
+    $idleSeconds = portalSessionIdleSeconds($role);
     $updated = false;
     $sqlReset = "UPDATE user_sessions
-                 SET failed_attempts = 0, locked_until = NULL, lock_stage = 0, is_active = 1,
+                 SET failed_attempts = 0, locked_until = NULL, lock_stage = 0, is_active = 1, created_at = NOW(),
                      expires_at = DATE_ADD(NOW(), INTERVAL ? SECOND), session_token = ?
                  WHERE user_id = ?";
     if ($stmtReset = @mysqli_prepare($connect, $sqlReset)) {
@@ -450,6 +614,7 @@ function activateAuthSessionAfterSetup($connect, $userId, $username, $role) {
     $_SESSION['auth_user_id'] = $userId;
     $_SESSION['auth_username'] = $username;
     $_SESSION['auth_role'] = $role;
+    $_SESSION['auth_started_at'] = time();
     unset($_SESSION['onboarding_prompt_seen']);
     if ($role === 'SuperAdmin') {
         $_SESSION['sa_session_token'] = $saToken;
@@ -520,6 +685,7 @@ function finishSetupLinkAndGoToLogin($error = '', $connect = null) {
     $userId = (int)($_SESSION['auth_user_id'] ?? 0);
     if ($connect && $userId > 0) {
         invalidateAllAccountSetupTokensForUser($connect, $userId);
+        if (function_exists('invalidateUserLoginSessions')) invalidateUserLoginSessions($connect, $userId);
     }
     if ($connect) {
         invalidateSetupTokenFromSession($connect);
@@ -529,6 +695,8 @@ function finishSetupLinkAndGoToLogin($error = '', $connect = null) {
             $_SESSION['auth_user_id'],
             $_SESSION['auth_username'],
             $_SESSION['auth_role'],
+            $_SESSION['auth_session_token'],
+            $_SESSION['auth_started_at'],
             $_SESSION['sa_session_token'],
             $_SESSION['onboarding_prompt_seen'],
             $_SESSION['setup_link_flow'],
@@ -538,7 +706,9 @@ function finishSetupLinkAndGoToLogin($error = '', $connect = null) {
         clearFirstLoginOtpSession();
     }
     $url = accountSetupViewUrl('login.php');
-    if ($error !== '') {
+    if ($error === 'awaiting_privileges') {
+        $url .= '?setup=complete&awaiting_privileges=1';
+    } elseif ($error !== '') {
         $url .= '?error=' . rawurlencode($error);
     } else {
         $url .= '?setup=complete';
@@ -680,11 +850,24 @@ function clearAccountSetupRequired($connect, $userId) {
         mysqli_stmt_execute($stmt);
         mysqli_stmt_close($stmt);
     }
-    keepInactiveSuperAdminInactive($connect, $userId);
-    notifySuperAdminAwaitingPrivileges($connect, $userId);
     invalidateAllAccountSetupTokensForUser($connect, $userId);
     invalidateSetupTokenFromSession($connect);
     clearFirstLoginOtpSession();
+
+    // Provisioned Admin/SuperAdmin accounts must verify a fresh email OTP on their next sign-in.
+    $role = '';
+    if ($stmt = @mysqli_prepare($connect, "SELECT role FROM users WHERE id = ? LIMIT 1")) {
+        @mysqli_stmt_bind_param($stmt, 'i', $userId);
+        @mysqli_stmt_execute($stmt);
+        $res = @mysqli_stmt_get_result($stmt);
+        if ($res && ($row = @mysqli_fetch_assoc($res))) {
+            $role = (string)($row['role'] ?? '');
+        }
+        @mysqli_stmt_close($stmt);
+    }
+    if (in_array($role, ['Admin', 'SuperAdmin'], true)) {
+        setPostSetupOtpRequired($connect, $userId, true);
+    }
 }
 
 function isInactiveSuperAdminAccount($connect, $userId) {
@@ -729,6 +912,8 @@ function endAuthSessionAndGoToLogin($error = '') {
             $_SESSION['auth_user_id'],
             $_SESSION['auth_username'],
             $_SESSION['auth_role'],
+            $_SESSION['auth_session_token'],
+            $_SESSION['auth_started_at'],
             $_SESSION['sa_session_token'],
             $_SESSION['onboarding_prompt_seen'],
             $_SESSION['setup_link_flow'],
@@ -748,17 +933,14 @@ function endAuthSessionAndGoToLogin($error = '') {
 function redirectWhenAccountSetupComplete($connect, $userId, $role) {
     clearAccountSetupRequired($connect, $userId);
     if (isSetupLinkFlow()) {
-        if (isInactiveSuperAdminAccount($connect, $userId)) {
-            keepInactiveSuperAdminInactive($connect, $userId);
-            notifySuperAdminAwaitingPrivileges($connect, $userId);
-            finishSetupLinkAndGoToLogin('awaiting_privileges', $connect);
-        }
         finishSetupLinkAndGoToLogin('', $connect);
     }
-    if (isInactiveSuperAdminAccount($connect, $userId)) {
-        keepInactiveSuperAdminInactive($connect, $userId);
-        notifySuperAdminAwaitingPrivileges($connect, $userId);
-        endAuthSessionAndGoToLogin('awaiting_privileges');
+    if ($role === 'SuperAdmin' && empty($_SESSION['sa_session_token'])) {
+        $claim = acquireSuperAdminSession($connect, $userId, (string)($_SESSION['auth_username'] ?? ''));
+        if (empty($claim['ok'])) {
+            endAuthSessionAndGoToLogin((($claim['error'] ?? '') === 'sa_busy') ? 'sa_busy' : 'sa_in_use');
+        }
+        $_SESSION['sa_session_token'] = (string)$claim['token'];
     }
     header('Location: ' . accountSetupDashboardUrl($role));
     exit();
@@ -889,6 +1071,9 @@ function issueFirstLoginOtp($connect, $userId) {
     $userId = (int)$userId;
     $email = loadAccountSetupEmail($connect, $userId);
     if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        if (function_exists('logSystemEmail')) {
+            logSystemEmail($connect, $userId, '', '', 'First-login code', $email, false);
+        }
         return ['ok' => false, 'email' => $email];
     }
 
@@ -902,6 +1087,9 @@ function issueFirstLoginOtp($connect, $userId) {
     require_once __DIR__ . '/send_otp_mail.php';
     $otp = strval(random_int(100000, 999999));
     $sent = send_first_login_otp_email($email, $otp);
+    if (function_exists('logSystemEmail')) {
+        logSystemEmail($connect, $userId, '', '', 'First-login code', $email, (bool)$sent);
+    }
     if (!$sent) {
         unset($_SESSION['setup_otp'], $_SESSION['setup_otp_expires'], $_SESSION['setup_otp_user_id']);
         return ['ok' => false, 'email' => $email];
@@ -930,6 +1118,20 @@ function enforceAccountSetup($connect) {
     }
 
     $page = basename($script);
+
+    if (userRequiresPostSetupOtp($connect, (int)$_SESSION['auth_user_id'])) {
+        if (!in_array($page, ['first_login_otp.php', 'logout.php', 'login.php'], true)) {
+            if (!headers_sent()) {
+                header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+                header('Pragma: no-cache');
+                header('Expires: 0');
+            }
+            header('Location: ' . accountSetupViewUrl('first_login_otp.php'));
+            exit();
+        }
+        return;
+    }
+
     $allowed = [
         'account_setup_prompt.php',
         'first_login_otp.php',

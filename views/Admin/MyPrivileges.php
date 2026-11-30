@@ -118,57 +118,9 @@ function privilegeIconSvg($key) {
             </a>
         </div>
 
+        <?php $sidebarLockByPrivilege = true; ?>
         <nav class="sidebar-nav">
-            <span class="sidebar-label">Main</span>
-            <a href="AdminDashboard.php" class="side-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3" y="3" width="7" height="7"></rect>
-                    <rect x="14" y="3" width="7" height="7"></rect>
-                    <rect x="14" y="14" width="7" height="7"></rect>
-                    <rect x="3" y="14" width="7" height="7"></rect>
-                </svg>
-                Dashboard
-            </a>
-
-            <span class="sidebar-label sidebar-label-group">Management</span>
-            <<?php echo $canManageUsers ? 'a href="Users_management.php"' : 'div aria-disabled="true"'; ?> class="side-item <?php echo $canManageUsers ? '' : 'is-locked'; ?>" title="<?php echo $canManageUsers ? 'Open users management' : 'Blocked: user management privileges required'; ?>">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="9" cy="7" r="4"></circle>
-                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-                    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-                </svg>
-                Users Management
-            </<?php echo $canManageUsers ? 'a' : 'div'; ?>>
-            <<?php echo $canApproveRegistration ? 'a href="RegistrationApproval.php"' : 'div aria-disabled="true"'; ?> class="side-item <?php echo $canApproveRegistration ? '' : 'is-locked'; ?>" title="<?php echo $canApproveRegistration ? 'Open registration approval' : 'Blocked: registration approval privilege required'; ?>">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="9" cy="7" r="4"></circle>
-                    <polyline points="16 11 18 13 22 9"></polyline>
-                </svg>
-                Pending Registration
-                <?php if ($pendingApprovals > 0): ?>
-                    <span class="side-badge"><?php echo $pendingApprovals; ?></span>
-                <?php endif; ?>
-            </<?php echo $canApproveRegistration ? 'a' : 'div'; ?>>
-            <a href="MyDeleteRequest.php" class="side-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="3 6 5 6 21 6"></polyline>
-                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                </svg>
-                My Delete Request
-                <?php if ($myDeletePending > 0): ?><span class="side-badge badge-red"><?php echo $myDeletePending; ?></span><?php endif; ?>
-            </a>
-
-            <?php include __DIR__ . '/../shared/attendance_nav.php'; ?>
-
-            <span class="sidebar-label sidebar-label-group">System</span>
-            <a href="ActivityLogs.php" class="side-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-                </svg>
-                Activity Logs
-            </a>
+            <?php include __DIR__ . '/_sidebar_nav.php'; ?>
         </nav>
 
         <div class="sidebar-footer">

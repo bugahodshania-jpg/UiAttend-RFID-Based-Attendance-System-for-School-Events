@@ -1952,6 +1952,19 @@ img { max-width: 100%; display: block; }
   font-weight: 600;
 }
 
+#unblock-modal .confirm-card { max-width: 480px; }
+.unblock-role-options { text-align: left; margin: -8px 0 22px; }
+.unblock-role-options[hidden], .unblock-role-note[hidden], .unblock-role-error[hidden] { display: none; }
+.unblock-role-options > p:first-child { margin: 0 0 10px; font-size: 0.83rem; color: #334155; }
+.unblock-role-option { display: flex; align-items: flex-start; gap: 10px; padding: 12px; margin-top: 8px; border: 1px solid #dbe3eb; border-radius: 4px; cursor: pointer; }
+.unblock-role-option:has(input:checked) { border-color: #16a34a; background: #f0fdf4; }
+.unblock-role-option.is-disabled { opacity: .55; cursor: not-allowed; }
+.unblock-role-option input { margin: 3px 0 0; accent-color: #16a34a; }
+.unblock-role-option strong { display: block; font-size: .84rem; color: #1e293b; }
+.unblock-role-option small { display: block; margin-top: 3px; font-size: .76rem; line-height: 1.4; color: #64748b; }
+.unblock-role-note, .unblock-role-error { margin: 10px 0 0; font-size: .78rem; line-height: 1.4; color: #b45309; }
+.unblock-role-error { color: #dc2626; }
+
 .warn-blocked-text {
   color: #dc2626;
   font-weight: 700;

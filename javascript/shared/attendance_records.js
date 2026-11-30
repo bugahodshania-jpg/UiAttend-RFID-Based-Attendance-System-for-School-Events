@@ -6,6 +6,13 @@
   var clearBtn = document.getElementById('records-clear-filters');
   var table = document.getElementById('attendance-records-table');
   var tbody = table ? table.querySelector('tbody') : null;
+  var pagination = document.getElementById('records-pagination');
+  var currentPage = 1;
+  var perPage = 8;
+  var liveModal = document.getElementById('live-scan-modal');
+  var openLive = document.getElementById('open-live-scan');
+  var closeLive = document.getElementById('live-scan-close');
+  var liveIdInput = document.getElementById('live-school-id');
 
   function rows() {
     if (!tbody) return [];
@@ -26,13 +33,37 @@
     return ('0' + match[1]).slice(-2) + ':' + match[2];
   }
 
+  function renderPagination(total) {
+    if (!pagination) return;
+    var totalPages = Math.max(1, Math.ceil(total / perPage));
+    if (currentPage > totalPages) currentPage = totalPages;
+    var start = (currentPage - 1) * perPage;
+    var end = Math.min(start + perPage, total);
+    pagination.innerHTML = ''
+      + '<div class="pg-row">'
+      + '<div class="pg-info">Showing ' + (total > 0 ? (start + 1) : 0) + '–' + end + ' of ' + total + ' records</div>'
+      + '<div class="pg-nav">'
+      + '<button type="button" class="pg-btn pg-prev" data-dir="-1"' + (currentPage === 1 ? ' disabled' : '') + '>&#8249;</button>'
+      + '<span class="pg-current">' + currentPage + ' / ' + totalPages + '</span>'
+      + '<button type="button" class="pg-btn pg-next" data-dir="1"' + (currentPage === totalPages ? ' disabled' : '') + '>&#8250;</button>'
+      + '</div></div>';
+    pagination.querySelectorAll('.pg-btn').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var dir = parseInt(btn.getAttribute('data-dir'), 10) || 0;
+        var pages = Math.max(1, Math.ceil(total / perPage));
+        currentPage = Math.max(1, Math.min(pages, currentPage + dir));
+        applyFilters();
+      });
+    });
+  }
+
   function applyFilters() {
     var dateValue = dateFilter ? String(dateFilter.value || '').trim() : '';
     var timeValue = timeFilter ? normalizeTime(timeFilter.value) : '';
     var statusValue = statusFilter ? String(statusFilter.value || 'All') : 'All';
     var userValue = userSearch ? String(userSearch.value || '').trim().toLowerCase() : '';
-    var visible = 0;
     var dataRows = rows();
+    var matched = [];
 
     dataRows.forEach(function (row) {
       var dateOk = !dateValue || row.getAttribute('data-date') === dateValue;
@@ -45,15 +76,22 @@
       var userId = row.getAttribute('data-user-id') || '';
       var rfid = row.getAttribute('data-rfid') || '';
       var userOk = !userValue || userId.indexOf(userValue) !== -1 || rfid.indexOf(userValue) !== -1;
-      var show = dateOk && timeOk && statusOk && userOk;
-      row.hidden = !show;
-      if (show) visible += 1;
+      if (dateOk && timeOk && statusOk && userOk) matched.push(row);
+    });
+
+    var totalPages = Math.max(1, Math.ceil(matched.length / perPage));
+    if (currentPage > totalPages) currentPage = totalPages;
+    var start = (currentPage - 1) * perPage;
+    var end = start + perPage;
+    dataRows.forEach(function (row) {
+      var index = matched.indexOf(row);
+      row.hidden = index < start || index >= end;
     });
 
     var empty = emptyRow();
     if (empty) {
       var hasSourceRows = dataRows.length > 0;
-      empty.hidden = hasSourceRows ? visible > 0 : false;
+      empty.hidden = hasSourceRows ? matched.length > 0 : false;
       var emptyCell = empty.querySelector('.empty-state');
       if (emptyCell) {
         emptyCell.textContent = hasSourceRows
@@ -61,6 +99,7 @@
           : 'No attendance records yet.';
       }
     }
+    renderPagination(matched.length);
   }
 
   function clearFilters() {
@@ -68,14 +107,66 @@
     if (timeFilter) timeFilter.value = '';
     if (statusFilter) statusFilter.value = 'All';
     if (userSearch) userSearch.value = '';
+    resetPageAndFilter();
+  }
+
+  function resetPageAndFilter() {
+    currentPage = 1;
     applyFilters();
   }
 
-  if (dateFilter) dateFilter.addEventListener('change', applyFilters);
-  if (timeFilter) timeFilter.addEventListener('change', applyFilters);
-  if (statusFilter) statusFilter.addEventListener('change', applyFilters);
-  if (userSearch) userSearch.addEventListener('input', applyFilters);
+  if (dateFilter) dateFilter.addEventListener('change', resetPageAndFilter);
+  if (timeFilter) timeFilter.addEventListener('change', resetPageAndFilter);
+  if (statusFilter) statusFilter.addEventListener('change', resetPageAndFilter);
+  if (userSearch) userSearch.addEventListener('input', resetPageAndFilter);
   if (clearBtn) clearBtn.addEventListener('click', clearFilters);
+
+  function closeLiveModal() {
+    if (!liveModal) return;
+    liveModal.classList.remove('open');
+    liveModal.setAttribute('aria-hidden', 'true');
+  }
+
+  if (openLive && liveModal) {
+    openLive.addEventListener('click', function () {
+      liveModal.classList.add('open');
+      liveModal.setAttribute('aria-hidden', 'false');
+      if (liveIdInput) liveIdInput.focus();
+    });
+  }
+  if (liveModal) {
+    liveModal.addEventListener('click', function (event) {
+      if (event.target === liveModal) closeLiveModal();
+    });
+  }
+  if (closeLive) closeLive.addEventListener('click', closeLiveModal);
+
+  var deleteModal = document.getElementById('record-delete-modal');
+  var deleteForm = document.getElementById('record-delete-form');
+  if (deleteModal && deleteForm) {
+    document.querySelectorAll('[data-record-request]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        deleteForm.reset();
+        var reason = deleteForm.querySelector('[data-deletion-reason]');
+        if (reason) reason.dispatchEvent(new Event('input', { bubbles: true }));
+        var proofUpload = deleteForm.querySelector('[data-proof-upload]');
+        if (proofUpload) proofUpload.dispatchEvent(new Event('proof:reset'));
+        document.getElementById('record-delete-id').value = button.getAttribute('data-record-request') || '';
+        document.getElementById('record-delete-label').textContent = button.getAttribute('data-record-label') || 'this record';
+        deleteModal.classList.add('open');
+        deleteModal.setAttribute('aria-hidden', 'false');
+        document.getElementById('record-delete-reason').focus();
+      });
+    });
+    function closeDeleteModal() {
+      deleteModal.classList.remove('open');
+      deleteModal.setAttribute('aria-hidden', 'true');
+    }
+    document.getElementById('record-delete-cancel').addEventListener('click', closeDeleteModal);
+    deleteModal.addEventListener('click', function (event) {
+      if (event.target === deleteModal) closeDeleteModal();
+    });
+  }
 
   applyFilters();
 })();

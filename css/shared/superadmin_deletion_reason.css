@@ -1,0 +1,11 @@
+.superadmin-delete-card { box-sizing: border-box; max-height: calc(100vh - 48px); overflow-y: auto; }
+.superadmin-deletion-reason { margin: 0 0 20px; text-align: left; }
+.superadmin-deletion-reason label { display: block; margin-bottom: 7px; color: #334155; font-size: .82rem; font-weight: 700; }
+.superadmin-deletion-reason label span { color: #dc2626; }
+.superadmin-deletion-reason textarea { display: block; box-sizing: border-box; width: 100%; min-height: 96px; padding: 11px 12px; resize: vertical; border: 1px solid #cbd5e1; border-radius: 2px; background: #fff; color: #1e293b; font: inherit; font-size: .84rem; line-height: 1.5; }
+.superadmin-deletion-reason textarea:focus { outline: none; border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.08); }
+.superadmin-deletion-reason .deletion-reason-guidance { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; color: #64748b; font-size: .73rem; line-height: 1.4; }
+.superadmin-deletion-reason .deletion-reason-count { white-space: nowrap; }
+.superadmin-deletion-reason .deletion-reason-error { margin: 6px 0 0; color: #b91c1c; font-size: .75rem; line-height: 1.4; }
+.superadmin-deletion-reason .deletion-reason-error[hidden] { display: none; }
+.superadmin-deletion-reason.is-invalid textarea { border-color: #ef4444; }

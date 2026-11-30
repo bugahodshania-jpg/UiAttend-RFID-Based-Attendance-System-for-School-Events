@@ -8,7 +8,10 @@
  */
 
 if (!defined('SUPERADMIN_SESSION_IDLE_SECONDS')) {
-    define('SUPERADMIN_SESSION_IDLE_SECONDS', 3600); // 1 hour of inactivity in the portal
+    define('SUPERADMIN_SESSION_IDLE_SECONDS', 900); // 15 minutes of inactivity
+}
+if (!defined('SUPERADMIN_SESSION_MAX_SECONDS')) {
+    define('SUPERADMIN_SESSION_MAX_SECONDS', 14400); // 4 hours from sign-in
 }
 
 function superAdminSessionIdleSeconds() {
@@ -18,7 +21,7 @@ function superAdminSessionIdleSeconds() {
 function stretchSuperAdminPhpSession() {
     $idle = superAdminSessionIdleSeconds();
     if ($idle < 60) {
-        $idle = 3600;
+        $idle = 900;
     }
     @ini_set('session.gc_maxlifetime', (string)$idle);
     if (session_status() !== PHP_SESSION_ACTIVE) {
@@ -86,6 +89,24 @@ function superAdminSessionLockRow($connect, $forUpdate = false) {
     return $row;
 }
 
+function syncSuperAdminActiveStatus($connect) {
+    if (!$connect || !@mysqli_begin_transaction($connect)) return false;
+    $row = superAdminSessionLockRow($connect, true);
+    if (!$row) {
+        @mysqli_rollback($connect);
+        return false;
+    }
+    $holderId = (int)($row['user_id'] ?? 0);
+    if (empty($row['expires_at']) || strtotime($row['expires_at']) <= time()
+        || empty($row['acquired_at']) || strtotime($row['acquired_at']) <= time() - SUPERADMIN_SESSION_MAX_SECONDS) $holderId = 0;
+    $ok = @mysqli_query($connect, "UPDATE users SET is_superadmin_active = CASE WHEN id = " . $holderId . " THEN 1 ELSE 0 END WHERE role = 'SuperAdmin'");
+    if (!$ok || !@mysqli_commit($connect)) {
+        @mysqli_rollback($connect);
+        return false;
+    }
+    return true;
+}
+
 function superAdminSessionIsLiveForUser($connect, $userId) {
     $userId = (int)$userId;
     if (!$connect || $userId <= 0) {
@@ -97,6 +118,7 @@ function superAdminSessionIsLiveForUser($connect, $userId) {
             WHERE lock_id = 1
               AND user_id = ?
               AND expires_at > NOW()
+              AND acquired_at > DATE_SUB(NOW(), INTERVAL 14400 SECOND)
             LIMIT 1";
     if ($stmt = @mysqli_prepare($connect, $sql)) {
         @mysqli_stmt_bind_param($stmt, 'i', $userId);
@@ -117,6 +139,7 @@ function superAdminSessionLiveHolderId($connect) {
             WHERE lock_id = 1
               AND user_id IS NOT NULL
               AND expires_at > NOW()
+              AND acquired_at > DATE_SUB(NOW(), INTERVAL 14400 SECOND)
             LIMIT 1";
     $res = @mysqli_query($connect, $sql);
     $id = 0;
@@ -140,7 +163,7 @@ function superAdminSessionExpiredForUser($connect, $userId) {
             WHERE lock_id = 1
               AND user_id = ?
               AND expires_at IS NOT NULL
-              AND expires_at <= NOW()
+              AND (expires_at <= NOW() OR acquired_at <= DATE_SUB(NOW(), INTERVAL 14400 SECOND))
             LIMIT 1";
     if ($stmt = @mysqli_prepare($connect, $sql)) {
         @mysqli_stmt_bind_param($stmt, 'i', $userId);
@@ -150,40 +173,6 @@ function superAdminSessionExpiredForUser($connect, $userId) {
         @mysqli_stmt_close($stmt);
     }
     return $expired;
-}
-
-function adoptSuperAdminSessionIfOwner($connect, $userId) {
-    $userId = (int)$userId;
-    if (!$connect || $userId <= 0 || !superAdminSessionIsLiveForUser($connect, $userId)) {
-        return false;
-    }
-
-    $plainToken = bin2hex(random_bytes(32));
-    $tokenHash = superAdminSessionTokenHash($plainToken);
-    $idle = superAdminSessionIdleSeconds();
-    $ok = false;
-    $sql = "UPDATE superadmin_active_session
-            SET session_token = ?,
-                last_seen_at = NOW(),
-                expires_at = DATE_ADD(NOW(), INTERVAL ? SECOND)
-            WHERE lock_id = 1
-              AND user_id = ?
-              AND expires_at > NOW()";
-    if ($stmt = @mysqli_prepare($connect, $sql)) {
-        @mysqli_stmt_bind_param($stmt, 'sii', $tokenHash, $idle, $userId);
-        $ok = (bool)@mysqli_stmt_execute($stmt);
-        $changed = $ok ? (int)@mysqli_stmt_affected_rows($stmt) : 0;
-        @mysqli_stmt_close($stmt);
-        $ok = $ok && $changed >= 0 && superAdminSessionIsLiveForUser($connect, $userId);
-    }
-    if (!$ok) {
-        return false;
-    }
-    if (session_status() === PHP_SESSION_ACTIVE) {
-        $_SESSION['sa_session_token'] = $plainToken;
-    }
-    stretchSuperAdminPhpSession();
-    return true;
 }
 
 function clearSuperAdminSessionLockRow($connect) {
@@ -207,9 +196,13 @@ function releaseExpiredSuperAdminSession($connect) {
         return false;
     }
     ensureSuperAdminSessionLock($connect);
-    $row = superAdminSessionLockRow($connect, false);
+    if (!@mysqli_begin_transaction($connect)) return false;
+    $row = superAdminSessionLockRow($connect, true);
     $expiredUserId = (int)($row['user_id'] ?? 0);
-    if ($expiredUserId <= 0 || !superAdminSessionExpiredForUser($connect, $expiredUserId)) {
+    if ($expiredUserId <= 0 || empty($row['expires_at'])
+        || (strtotime($row['expires_at']) > time() && !empty($row['acquired_at'])
+            && strtotime($row['acquired_at']) > time() - SUPERADMIN_SESSION_MAX_SECONDS)) {
+        @mysqli_rollback($connect);
         return false;
     }
     $username = '';
@@ -223,18 +216,23 @@ function releaseExpiredSuperAdminSession($connect) {
         @mysqli_stmt_close($stmt);
     }
 
+    clearSuperAdminSessionLockRow($connect);
+    $flagsCleared = @mysqli_query($connect, "UPDATE users SET is_superadmin_active = 0 WHERE role = 'SuperAdmin'");
+    if (!$flagsCleared || !@mysqli_commit($connect)) {
+        @mysqli_rollback($connect);
+        return false;
+    }
     if (function_exists('invalidateUserLoginSessions')) {
         invalidateUserLoginSessions($connect, $expiredUserId);
     }
-    clearSuperAdminSessionLockRow($connect);
-    if (function_exists('logActivity')) {
-        logActivity(
+    if (function_exists('logSystem')) {
+        logSystem(
             $connect,
             $expiredUserId,
             $username,
             'SuperAdmin',
-            'Logout',
-            'Super Admin signed out after 1 hour of inactivity and the active slot was released (@' . ($username !== '' ? $username : ('#' . $expiredUserId)) . ')',
+            'Session',
+            'Super Admin session expired and the active slot was released (@' . ($username !== '' ? $username : ('#' . $expiredUserId)) . ')',
             'Success'
         );
     }
@@ -267,17 +265,17 @@ function acquireSuperAdminSession($connect, $userId, $username) {
 
     $holderId = (int)($row['user_id'] ?? 0);
     $expired = !superAdminSessionIsLiveForUser($connect, $holderId);
-    $sameUser = ($holderId === $userId);
-
-    if ($holderId > 0 && !$expired && !$sameUser) {
+    // A verified sign-in to the same account replaces its previous browser session.
+    // The old token stops working as soon as this transaction commits.
+    if ($holderId > 0 && !$expired && $holderId !== $userId) {
         @mysqli_rollback($connect);
-        if (function_exists('logActivity')) {
-            logActivity(
+        if (function_exists('logSystem')) {
+            logSystem(
                 $connect,
                 $userId,
                 $username,
                 'SuperAdmin',
-                'Login',
+                'Session',
                 'Super Admin login denied because the active session is already in use (@' . $username . ')',
                 'Failed'
             );
@@ -312,20 +310,32 @@ function acquireSuperAdminSession($connect, $userId, $username) {
         return ['ok' => false, 'error' => 'sa_busy'];
     }
 
+    // The account status mirrors the holder of the exclusive session.
+    $flagsCleared = @mysqli_query($connect, "UPDATE users SET is_superadmin_active = 0 WHERE role = 'SuperAdmin'");
+    $flagSet = false;
+    if ($flagsCleared && ($flagStmt = @mysqli_prepare($connect, "UPDATE users SET is_superadmin_active = 1 WHERE id = ? AND role = 'SuperAdmin' AND is_active = 1 AND is_blocked = 0 AND approval_status = 'Approved'"))) {
+        @mysqli_stmt_bind_param($flagStmt, 'i', $userId);
+        $flagSet = @mysqli_stmt_execute($flagStmt) && @mysqli_stmt_affected_rows($flagStmt) === 1;
+        @mysqli_stmt_close($flagStmt);
+    }
+    if (!$flagSet) {
+        @mysqli_rollback($connect);
+        return ['ok' => false, 'error' => 'sa_busy'];
+    }
+
     if (!@mysqli_commit($connect)) {
         @mysqli_rollback($connect);
         return ['ok' => false, 'error' => 'sa_busy'];
     }
 
-    if (function_exists('logActivity')) {
-        $action = $sameUser ? 'renewed' : 'acquired';
-        logActivity(
+    if (function_exists('logSystem')) {
+        logSystem(
             $connect,
             $userId,
             $username,
             'SuperAdmin',
-            'Login',
-            'Super Admin ' . $action . ' the exclusive active session (@' . $username . ')',
+            'Session',
+            'Super Admin acquired the exclusive active session (@' . $username . ')',
             'Success'
         );
     }
@@ -335,38 +345,31 @@ function acquireSuperAdminSession($connect, $userId, $username) {
 
 function releaseSuperAdminSession($connect, $userId, $token = '', $reason = 'logout') {
     $userId = (int)$userId;
-    if (!$connect || $userId <= 0) {
+    $tokenHash = superAdminSessionTokenHash($token);
+    if (!$connect || $userId <= 0 || $tokenHash === '') {
         return false;
     }
     ensureSuperAdminSessionLock($connect);
 
-    $tokenHash = superAdminSessionTokenHash($token);
-    if ($tokenHash !== '') {
-        $sql = "UPDATE superadmin_active_session
-                SET user_id = NULL, session_token = NULL, acquired_at = NULL, last_seen_at = NULL, expires_at = NULL
-                WHERE lock_id = 1 AND user_id = ? AND session_token = ?";
-        if ($stmt = @mysqli_prepare($connect, $sql)) {
-            @mysqli_stmt_bind_param($stmt, 'is', $userId, $tokenHash);
-            @mysqli_stmt_execute($stmt);
-            $changed = (int)@mysqli_stmt_affected_rows($stmt);
-            @mysqli_stmt_close($stmt);
-            if ($changed < 1) {
-                return false;
-            }
-        }
-    } else {
-        $sql = "UPDATE superadmin_active_session
-                SET user_id = NULL, session_token = NULL, acquired_at = NULL, last_seen_at = NULL, expires_at = NULL
-                WHERE lock_id = 1 AND user_id = ?";
-        if ($stmt = @mysqli_prepare($connect, $sql)) {
-            @mysqli_stmt_bind_param($stmt, 'i', $userId);
-            @mysqli_stmt_execute($stmt);
-            $changed = (int)@mysqli_stmt_affected_rows($stmt);
-            @mysqli_stmt_close($stmt);
-            if ($changed < 1) {
-                return false;
-            }
-        }
+    if (!@mysqli_begin_transaction($connect)) return false;
+    $row = superAdminSessionLockRow($connect, true);
+    if ((int)($row['user_id'] ?? 0) !== $userId || !hash_equals((string)($row['session_token'] ?? ''), $tokenHash)) {
+        @mysqli_rollback($connect);
+        return false;
+    }
+
+    $cleared = @mysqli_query($connect, "UPDATE superadmin_active_session
+        SET user_id = NULL, session_token = NULL, acquired_at = NULL, last_seen_at = NULL, expires_at = NULL
+        WHERE lock_id = 1 AND user_id = " . $userId);
+    if (!$cleared || @mysqli_affected_rows($connect) !== 1) {
+        @mysqli_rollback($connect);
+        return false;
+    }
+
+    $flagsCleared = @mysqli_query($connect, "UPDATE users SET is_superadmin_active = 0 WHERE role = 'SuperAdmin'");
+    if (!$flagsCleared || !@mysqli_commit($connect)) {
+        @mysqli_rollback($connect);
+        return false;
     }
 
     $username = '';
@@ -380,14 +383,14 @@ function releaseSuperAdminSession($connect, $userId, $token = '', $reason = 'log
         @mysqli_stmt_close($stmt);
     }
 
-    if (function_exists('logActivity')) {
+    if (function_exists('logSystem')) {
         $label = ($reason === 'logout') ? 'logged out and released' : 'released';
-        logActivity(
+        logSystem(
             $connect,
             $userId,
             $username,
             'SuperAdmin',
-            'Logout',
+            'Session',
             'Super Admin ' . $label . ' the exclusive active session (@' . ($username !== '' ? $username : ('#' . $userId)) . ')',
             'Success'
         );
@@ -409,6 +412,7 @@ function superAdminSessionIsHeldBy($connect, $userId, $token) {
               AND user_id = ?
               AND TRIM(session_token) = ?
               AND expires_at > NOW()
+              AND acquired_at > DATE_SUB(NOW(), INTERVAL 14400 SECOND)
             LIMIT 1";
     if ($stmt = @mysqli_prepare($connect, $sql)) {
         @mysqli_stmt_bind_param($stmt, 'is', $userId, $tokenHash);
@@ -430,11 +434,12 @@ function touchSuperAdminSession($connect, $userId, $token) {
     }
     $sql = "UPDATE superadmin_active_session
             SET last_seen_at = NOW(),
-                expires_at = DATE_ADD(NOW(), INTERVAL ? SECOND)
+                expires_at = LEAST(DATE_ADD(NOW(), INTERVAL ? SECOND), DATE_ADD(acquired_at, INTERVAL 14400 SECOND))
             WHERE lock_id = 1
               AND user_id = ?
               AND TRIM(session_token) = ?
-              AND expires_at > NOW()";
+              AND expires_at > NOW()
+              AND acquired_at > DATE_SUB(NOW(), INTERVAL 14400 SECOND)";
     if ($stmt = @mysqli_prepare($connect, $sql)) {
         @mysqli_stmt_bind_param($stmt, 'iis', $idle, $userId, $tokenHash);
         $ok = (bool)@mysqli_stmt_execute($stmt);
@@ -444,7 +449,7 @@ function touchSuperAdminSession($connect, $userId, $token) {
             return false;
         }
         $sqlSess = "UPDATE user_sessions
-                    SET expires_at = DATE_ADD(NOW(), INTERVAL ? SECOND)
+                    SET expires_at = LEAST(DATE_ADD(NOW(), INTERVAL ? SECOND), DATE_ADD(created_at, INTERVAL 14400 SECOND))
                     WHERE user_id = ? AND is_active = 1";
         if ($sessStmt = @mysqli_prepare($connect, $sqlSess)) {
             @mysqli_stmt_bind_param($sessStmt, 'ii', $idle, $userId);
@@ -480,6 +485,8 @@ function clearPhpAuthSession() {
         $_SESSION['auth_user_id'],
         $_SESSION['auth_username'],
         $_SESSION['auth_role'],
+        $_SESSION['auth_session_token'],
+        $_SESSION['auth_started_at'],
         $_SESSION['sa_session_token'],
         $_SESSION['onboarding_prompt_seen']
     );
@@ -565,17 +572,25 @@ function enforceSuperAdminExclusiveSession($connect) {
         exit();
     }
 
+    // Password sign-in precedes the required email OTP for a provisioned account.
+    // The Super Admin slot is claimed only after that OTP succeeds.
+    $script = str_replace('\\', '/', (string)($_SERVER['SCRIPT_NAME'] ?? ''));
+    if (basename($script) === 'first_login_otp.php'
+        && (int)($_SESSION['post_setup_otp_user'] ?? 0) === $userId
+        && function_exists('userRequiresPostSetupOtp')
+        && userRequiresPostSetupOtp($connect, $userId)) {
+        return;
+    }
+
     if (superAdminSessionIsHeldBy($connect, $userId, $token)) {
-        if (!touchSuperAdminSession($connect, $userId, $token) && !adoptSuperAdminSessionIfOwner($connect, $userId)) {
+        if (function_exists('portalSessionIsActivityRequest') && !portalSessionIsActivityRequest()) {
+            return;
+        }
+        if (!touchSuperAdminSession($connect, $userId, $token)) {
             clearPhpAuthSession();
             header('Location: ' . superAdminLoginUrl());
             exit();
         }
-        return;
-    }
-
-    // Same Super Admin still owns the live slot (missing/mismatched browser token).
-    if (adoptSuperAdminSessionIfOwner($connect, $userId)) {
         return;
     }
 

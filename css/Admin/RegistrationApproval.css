@@ -133,7 +133,7 @@ img { max-width: 100%; display: block; }
   text-transform: uppercase;
   color: rgba(255,255,255,0.55);
   padding: 0 12px;
-  margin-bottom: 3px;
+  margin-bottom: 6px;
 }
 
 .sidebar-label-group {
@@ -1634,7 +1634,7 @@ img { max-width: 100%; display: block; }
   overflow-y: auto;
   background: #ffffff;
   border: 1px solid #E5E7EB;
-  border-radius: 16px;
+  border-radius: 2px;
   box-shadow: 0 20px 50px rgba(15, 23, 42, 0.10);
   transform: translateY(14px) scale(0.98);
   transition: transform 0.2s ease;
@@ -1944,7 +1944,10 @@ img { max-width: 100%; display: block; }
 }
 
 .reason-card {
-  max-width: 480px;
+  max-width: 520px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  border-radius: 2px;
   text-align: left;
 }
 
@@ -1967,10 +1970,10 @@ img { max-width: 100%; display: block; }
 .reason-textarea {
   display: block;
   width: 100%;
-  min-height: 120px;
+  min-height: 106px;
   padding: 12px 14px;
   border: 1px solid #CBD5E1;
-  border-radius: 2px;
+  border-radius: 8px;
   font-family: inherit;
   font-size: 0.86rem;
   line-height: 1.5;
@@ -1994,6 +1997,7 @@ img { max-width: 100%; display: block; }
   justify-content: flex-end;
   margin-top: 20px;
 }
+
 
 .confirm-btn:disabled {
   opacity: 0.5;

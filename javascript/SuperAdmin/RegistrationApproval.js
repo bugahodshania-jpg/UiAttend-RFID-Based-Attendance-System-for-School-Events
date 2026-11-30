@@ -255,6 +255,8 @@ function openDeleteModal(id, name, username) {
   nameEl.textContent = name;
   userEl.textContent = username;
   targetEl.value = id;
+  var reasonEl = document.getElementById('delete-registration-reason');
+  if (reasonEl) { reasonEl.value = ''; reasonEl.dispatchEvent(new Event('input', { bubbles: true })); }
   modal.classList.add('open');
   modal.setAttribute('aria-hidden', 'false');
 }

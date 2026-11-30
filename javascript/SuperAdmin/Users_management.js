@@ -55,7 +55,7 @@ document.addEventListener('DOMContentLoaded', function(){
     });
   }
 
-  // Role filter dropdown + Staging + User ID search + Pagination
+  // Role filter dropdown + Staging + account search + Pagination
   (function initUserFilters(){
     var roleFilter = document.getElementById('role-filter');
     var statusFilter = document.getElementById('status-filter');
@@ -84,8 +84,8 @@ document.addEventListener('DOMContentLoaded', function(){
     }
 
     function roleBucket(role) {
-      if (roleFilter.querySelector('option[value="' + role + '"]')) return role;
-      return 'User';
+      var bucket = role === 'Student' ? 'User' : role;
+      return roleFilter.querySelector('option[value="' + bucket + '"]') ? bucket : null;
     }
 
     function matchesView(isStaging) {
@@ -93,7 +93,7 @@ document.addEventListener('DOMContentLoaded', function(){
     }
 
     function matchesRole(role) {
-      return activeRole === 'All' || role === activeRole;
+      return activeRole === 'All' || (role === 'Student' ? 'User' : role) === activeRole;
     }
 
     function matchesStatus(status) {
@@ -117,7 +117,7 @@ document.addEventListener('DOMContentLoaded', function(){
         var role = rows[i].getAttribute('data-role');
         if (role === 'SuperAdmin') counts.SuperAdmin++;
         else if (role === 'Admin') counts.Admin++;
-        else counts.User++;
+        else if (role === 'User' || role === 'Student') counts.User++;
       }
       return counts;
     }
@@ -147,7 +147,7 @@ document.addEventListener('DOMContentLoaded', function(){
         if (activeStatus !== 'All' && rowStatus !== activeStatus) continue;
         counts.All++;
         var bucket = roleBucket(rows[i].getAttribute('data-role'));
-        if (typeof counts[bucket] === 'number') counts[bucket]++;
+        if (bucket && typeof counts[bucket] === 'number') counts[bucket]++;
       }
       return counts;
     }
@@ -203,7 +203,7 @@ document.addEventListener('DOMContentLoaded', function(){
       stagingTab.classList.toggle('is-back', stagingOnly);
       stagingTab.setAttribute('aria-pressed', stagingOnly ? 'true' : 'false');
       if (stagingOnly) {
-        if (labelEl) labelEl.textContent = 'Registered';
+        if (labelEl) labelEl.textContent = 'Users Accounts';
         stagingTab.setAttribute('title', 'Show accounts that are not in staging');
         if (countEl) countEl.hidden = true;
       } else {
@@ -216,17 +216,33 @@ document.addEventListener('DOMContentLoaded', function(){
       }
     }
 
+    function normalizeSearch(value) {
+      return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/\s+/g, ' ').trim().toLowerCase();
+    }
+
     function getFilteredRows() {
-      var q = query.trim().toLowerCase();
+      var q = normalizeSearch(query);
+      var nameTerms = q.replace(/[,.]/g, ' ').split(' ').filter(Boolean);
       var matched = [];
       for (var i = 0; i < rows.length; i++) {
         var rowRole = rows[i].getAttribute('data-role');
-        var rowId = (rows[i].getAttribute('data-user-id') || '').toLowerCase();
+        var firstName = rows[i].getAttribute('data-first-name') || '';
+        var middleName = rows[i].getAttribute('data-middle-name') || '';
+        var lastName = rows[i].getAttribute('data-last-name') || '';
+        var extensionName = rows[i].getAttribute('data-extension-name') || '';
+        var fullName = [firstName, middleName, lastName, extensionName].filter(Boolean).join(' ');
+        var shortName = [firstName, lastName].filter(Boolean).join(' ');
+        var username = rows[i].getAttribute('data-username') || '';
+        var nameText = normalizeSearch([fullName, shortName].join(' '));
+        var searchText = normalizeSearch([rows[i].getAttribute('data-user-id') || '', username, '@' + username,
+          rows[i].getAttribute('data-email') || '', fullName, shortName].join(' '));
         var rowStatus = rows[i].getAttribute('data-account-status') || '';
         var isStaging = isStagingStatus(rowStatus);
         var matchView = matchesView(isStaging) && matchesRole(rowRole) && matchesStatus(rowStatus);
-        var matchId = (q === '') || (rowId.indexOf(q) !== -1);
-        if (matchView && matchId) matched.push(rows[i]);
+        var matchSearch = q === '' || searchText.indexOf(q) !== -1 ||
+          (nameTerms.length > 0 && nameTerms.every(function(term) { return nameText.indexOf(term) !== -1; }));
+        if (matchView && matchSearch) matched.push(rows[i]);
       }
       return matched;
     }
@@ -385,18 +401,51 @@ function openUnblockModal(id, name, username, role) {
   if (!modal) return;
   if (nameEl) nameEl.textContent = name;
   if (userEl) userEl.textContent = username;
+  var isSuperAdmin = role === 'SuperAdmin';
+  var options = document.getElementById('unblock-role-options');
+  var title = document.getElementById('unblock-title');
+  var error = document.getElementById('unblock-role-error');
+  var note = document.getElementById('unblock-role-note');
+  var superOption = document.getElementById('unblock-superadmin-option');
+  var superRadio = document.querySelector('#unblock-role-options input[value="SuperAdmin"]');
+  var adminRadio = document.querySelector('#unblock-role-options input[value="Admin"]');
+  var slotAvailable = window.UIATTEND_CAN_ADD_SUPERADMIN === true;
+  if (options) options.hidden = !isSuperAdmin;
+  if (title) title.textContent = isSuperAdmin ? 'Unblock Former Super Admin' : 'Unblock User';
+  if (error) error.hidden = true;
+  if (note) note.hidden = !isSuperAdmin || slotAvailable;
+  if (superOption) superOption.classList.toggle('is-disabled', !slotAvailable);
+  if (superRadio) { superRadio.checked = false; superRadio.disabled = !isSuperAdmin || !slotAvailable; }
+  if (adminRadio) { adminRadio.checked = false; adminRadio.disabled = !isSuperAdmin; }
   openModal('unblock-modal');
 }
 
-function openDeleteModal(id, name, username) {
+function confirmUnblockChoice() {
+  var options = document.getElementById('unblock-role-options');
+  var error = document.getElementById('unblock-role-error');
+  if (options && !options.hidden && !document.querySelector('#unblock-role-options input[name="unblock_role"]:checked')) {
+    if (error) error.hidden = false;
+    return;
+  }
+  if (error) error.hidden = true;
+  requirePassword('unblock-form');
+}
+
+function openDeleteModal(id, name, username, role) {
   var modal = document.getElementById('delete-modal');
+  var titleEl = document.getElementById('delete-title');
   var nameEl = document.getElementById('delete-name');
   var userEl = document.getElementById('delete-user');
   var targetEl = document.getElementById('delete-target');
+  var proofEl = document.querySelector('#delete-form [data-password-proof]');
   if (!modal) return;
+  if (titleEl) titleEl.textContent = role === 'SuperAdmin' ? 'Delete Super Admin' : 'Delete User';
   nameEl.textContent = name;
   userEl.textContent = username;
   targetEl.value = id;
+  if (proofEl) proofEl.value = '';
+  var reasonEl = document.getElementById('delete-user-reason');
+  if (reasonEl) { reasonEl.value = ''; reasonEl.dispatchEvent(new Event('input', { bubbles: true })); }
   modal.classList.add('open');
   modal.setAttribute('aria-hidden', 'false');
 }
@@ -448,7 +497,7 @@ function syncPrivilegeRoleUI() {
   if (card) card.classList.toggle('is-superadmin', isSuper);
   if (hint) {
     hint.textContent = isSuper
-      ? 'This account will become the Active Super Admin. The current Active Super Admin will automatically become Inactive. Only one Super Admin can be Active.'
+      ? 'A Super Admin can sign in when the exclusive session is free. Only one Super Admin can use the portal at a time.'
       : 'Admin accounts use the permissions below. Superadmin access is removed if this account currently has it.';
   }
   if (sub) {
@@ -489,11 +538,6 @@ function openSuperadminTransferModal() {
   openModal('superadmin-transfer-modal');
 }
 
-function continueSuperadminUnblock() {
-  closeModal('superadmin-unblock-warn-modal');
-  requirePassword('unblock-form', 'Enter your password to unblock this Superadmin. You will be blocked and logged out.');
-}
-
 function savePrivileges() {
   var roleSel = document.getElementById('privilege-role');
   if (roleSel && roleSel.value === 'SuperAdmin' && privilegesModalOriginalRole !== 'SuperAdmin' && !canAddSuperAdminNow()) {
@@ -503,6 +547,10 @@ function savePrivileges() {
     return;
   }
   if (roleSel && roleSel.value === 'SuperAdmin') {
+    if (privilegesModalOriginalRole === 'SuperAdmin') {
+      closeModal('privileges-modal');
+      return;
+    }
     superadminTransferSource = 'privileges';
     var incoming = document.getElementById('privileges-name');
     var slot = document.getElementById('sa-transfer-target-name');
@@ -663,6 +711,19 @@ function submitResetPassword() {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
+  var createdModal = document.getElementById('superadmin-created-modal');
+  if (createdModal) {
+    var createdClose = document.getElementById('superadmin-created-close');
+    if (createdClose) {
+      createdClose.addEventListener('click', function() { closeModal('superadmin-created-modal'); });
+      createdClose.focus();
+    }
+    if (window.history && window.history.replaceState) {
+      var createdUrl = new URL(window.location.href);
+      createdUrl.searchParams.delete('added');
+      window.history.replaceState({}, document.title, createdUrl.pathname + createdUrl.search + createdUrl.hash);
+    }
+  }
   document.getElementById('block-cancel') && document.getElementById('block-cancel').addEventListener('click', function() { closeModal('block-modal'); });
   document.getElementById('unblock-cancel') && document.getElementById('unblock-cancel').addEventListener('click', function() { closeModal('unblock-modal'); });
   document.getElementById('delete-cancel') && document.getElementById('delete-cancel').addEventListener('click', function() { closeModal('delete-modal'); });
@@ -672,10 +733,6 @@ document.addEventListener('DOMContentLoaded', function() {
     openModal('privileges-modal');
   });
   document.getElementById('superadmin-transfer-continue') && document.getElementById('superadmin-transfer-continue').addEventListener('click', continueSuperadminTransfer);
-  document.getElementById('sa-unblock-warn-cancel') && document.getElementById('sa-unblock-warn-cancel').addEventListener('click', function() {
-    closeModal('superadmin-unblock-warn-modal');
-  });
-  document.getElementById('sa-unblock-warn-continue') && document.getElementById('sa-unblock-warn-continue').addEventListener('click', continueSuperadminUnblock);
   var privilegeRole = document.getElementById('privilege-role');
   if (privilegeRole) {
     privilegeRole.addEventListener('change', function() {
@@ -796,23 +853,6 @@ document.addEventListener('DOMContentLoaded', function() {
     clearEditError('edit-college');
     clearEditError('edit-program');
     clearEditError('edit-year-level');
-    return true;
-  }
-
-  function validateEditRfid() {
-    var input = document.getElementById('edit-rfid-uid');
-    if (!input) return true;
-    var value = String(input.value || '').replace(/\s+/g, '').toUpperCase();
-    input.value = value;
-    if (!value) {
-      clearEditError('edit-rfid-uid');
-      return true;
-    }
-    if (!/^[A-Z0-9]{8,20}$/.test(value)) {
-      showEditError('edit-rfid-uid', 'RFID UID must be 8–20 letters or numbers, with no spaces.');
-      return false;
-    }
-    clearEditError('edit-rfid-uid');
     return true;
   }
 
@@ -951,13 +991,8 @@ document.addEventListener('DOMContentLoaded', function() {
   var editForm = document.getElementById('edit-form');
   if (editForm) {
     editForm.addEventListener('submit', function(e) {
-      var ok = validateEditId() & validateEditUsername() & validateEditEmail() & validateEditRfid() & validateEditRequired('edit-first-name', 'First Name') & validateEditLetters('edit-first-name', 'First Name') & validateEditRequired('edit-last-name', 'Last Name') & validateEditLetters('edit-last-name', 'Last Name') & validateEditLetters('edit-middle-name', 'Middle Name') & validateEditLetters('edit-extension-name', 'Extension Name') & validateEditDob() & validateEditRequired('edit-street', 'Purok / Street') & validateEditRequired('edit-barangay', 'Barangay') & validateEditRequired('edit-city', 'City / Municipality') & validateEditRequired('edit-province', 'Province') & validateEditZip() & validateEditSchool();
-      var ageInput = document.getElementById('edit-age');
-      if (ageInput && ageInput.value !== '' && parseInt(ageInput.value) < 18) {
-        showEditError('edit-dob', 'User must be at least 18 years old');
-        ok = false;
-      }
-      if (!ok) e.preventDefault();
+      e.preventDefault();
+      requirePassword('edit-form');
     });
   }
 
@@ -1042,6 +1077,7 @@ function closePwdModal() {
 }
 
 function requirePassword(formId, message) {
+  if (formId === 'edit-form' && window.validateEditInformation && !window.validateEditInformation()) return;
   var pwdModal = document.getElementById('pwd-modal');
   var input = document.getElementById('pwd-input');
   var err = document.getElementById('pwd-error');
@@ -1084,6 +1120,14 @@ function submitPasswordConfirm() {
   if (err) err.textContent = '';
   var fd = new FormData();
   fd.append('password', password);
+  var pendingForm = document.getElementById(pendingFormId);
+  var confirmIntent = pendingForm ? (pendingForm.getAttribute('data-password-intent') || '') : '';
+  if (confirmIntent) {
+    var targetFieldName = pendingForm.getAttribute('data-password-target-field') || '';
+    var targetField = targetFieldName ? pendingForm.elements[targetFieldName] : null;
+    fd.append('confirm_intent', confirmIntent);
+    fd.append('confirm_target_id', targetField ? targetField.value : '');
+  }
   fetch('../../server/verify_actor_password.php', { method: 'POST', body: fd })
     .then(function(r) { return r.json(); })
     .then(function(data) {
@@ -1093,6 +1137,14 @@ function submitPasswordConfirm() {
       }
       if (data && data.ok) {
         var form = document.getElementById(pendingFormId);
+        if (confirmIntent) {
+          var proofField = form && form.querySelector('[data-password-proof]');
+          if (!proofField || !data.proof_token) {
+            if (err) err.textContent = 'Password confirmation could not be completed. Please try again.';
+            return;
+          }
+          proofField.value = data.proof_token;
+        }
         closePwdModal();
         if (form) form.submit();
       } else {
@@ -1255,7 +1307,8 @@ function openViewModal(row) {
   function roleLabel(role) {
     if (role === 'SuperAdmin') return 'Super Admin';
     if (role === 'Admin') return 'Admin';
-    return 'User';
+    if (role === 'User' || role === 'Student') return 'Student';
+    return role;
   }
 
   var firstName = getAttr('first-name');
@@ -1308,11 +1361,9 @@ function openViewModal(row) {
     securityStatus.classList.add('badge-yellow');
   }
   document.getElementById('view-security-date').textContent = hasSecurity ? formatDateTime(getAttr('security-updated')) : '\u2014';
-  var viewRfid = document.getElementById('view-rfid');
   var viewCollege = document.getElementById('view-college');
   var viewProgram = document.getElementById('view-program');
   var viewYear = document.getElementById('view-year');
-  if (viewRfid) viewRfid.textContent = getAttr('rfid-uid') || '\u2014';
   if (viewCollege) viewCollege.textContent = getAttr('college') || '\u2014';
   if (viewProgram) viewProgram.textContent = getAttr('program') || '\u2014';
   if (viewYear) viewYear.textContent = getAttr('year-level') || '\u2014';
@@ -1338,6 +1389,7 @@ function openEditModal(row) {
   document.getElementById('edit-userid-display').value = getAttr('user-id') || '';
   var roleSel = document.getElementById('edit-role-display');
   var currentRole = getAttr('role') || '';
+  if (currentRole === 'Student') currentRole = 'User';
   if (roleSel) {
     setSuperAdminOptionEnabled(roleSel, currentRole === 'SuperAdmin' || canAddSuperAdminNow());
     roleSel.value = currentRole;
@@ -1354,14 +1406,13 @@ function openEditModal(row) {
   document.getElementById('edit-dob').value = getAttr('dob') || '';
   document.getElementById('edit-age').value = getAttr('age') || '';
   document.getElementById('edit-email').value = getAttr('email');
-  var editRfid = document.getElementById('edit-rfid-uid');
-  if (editRfid) editRfid.value = getAttr('rfid-uid');
   fillManageSchoolFields(getAttr('college'), getAttr('program'), getAttr('year-level'));
   document.getElementById('edit-street').value = getAttr('street');
   document.getElementById('edit-barangay').value = getAttr('barangay');
   document.getElementById('edit-city').value = getAttr('city');
   document.getElementById('edit-province').value = getAttr('province');
   document.getElementById('edit-zip').value = getAttr('zip');
+  if (window.captureEditInformationValues) window.captureEditInformationValues();
 
   modal.classList.add('open');
   modal.setAttribute('aria-hidden', 'false');

@@ -22,24 +22,42 @@ $pendingApprovals = 0;
 $pendingDelete = 0;
 
 require_once __DIR__ . '/../../server/db.php';
+require_once __DIR__ . '/../../server/superadmin_deletion.php';
 
 /* Handle delete log POST */
 if ((isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === 'POST') && isset($_POST['action']) && $_POST['action'] === 'delete_log') {
     $logId = isset($_POST['log_id']) ? (int)$_POST['log_id'] : 0;
     $logSource = $_POST['log_source'] ?? 'login';
     if ($logId > 0 && $connect) {
-        if ($logSource === 'logout') {
-            $stmt = mysqli_prepare($connect, "DELETE FROM activity_logs WHERE id = ? AND activity_type = 'Logout'");
-        } else {
-            $stmt = mysqli_prepare($connect, "DELETE FROM login_logs WHERE id = ?");
+        $reason = trim((string)($_POST['reason'] ?? ''));
+        if (superAdminDeletionReasonError($reason) !== null) {
+            header('Location: LoginLogs.php?deleted=reason');
+            exit();
         }
-        mysqli_stmt_bind_param($stmt, 'i', $logId);
-        $okDel = mysqli_stmt_execute($stmt);
-        mysqli_stmt_close($stmt);
+        $logSource = $logSource === 'logout' ? 'logout' : 'login';
+        $okDel = false;
+        if (ensureSuperAdminDeletionTable($connect) && mysqli_begin_transaction($connect)) {
+            $sql = $logSource === 'logout'
+                ? "DELETE FROM activity_logs WHERE id = ? AND activity_type = 'Logout'"
+                : 'DELETE FROM login_logs WHERE id = ?';
+            $stmt = mysqli_prepare($connect, $sql);
+            if ($stmt) {
+                mysqli_stmt_bind_param($stmt, 'i', $logId);
+                $okDel = mysqli_stmt_execute($stmt) && mysqli_stmt_affected_rows($stmt) === 1;
+                mysqli_stmt_close($stmt);
+            }
+            $okDel = $okDel && recordSuperAdminDeletion($connect, $userId, (string)($_SESSION['auth_username'] ?? ''), $logSource . '_log', $logId, ucfirst($logSource) . ' log #' . $logId, $reason);
+            if (!$okDel || !mysqli_commit($connect)) {
+                mysqli_rollback($connect);
+                $okDel = false;
+            }
+        }
         $actorName = $_SESSION['auth_username'] ?? '';
         $actorRole = $_SESSION['auth_role'] ?? 'SuperAdmin';
-        logActivity($connect, $userId, $actorName, $actorRole, 'System', 'Deleted a ' . $logSource . ' log entry (#' . $logId . ')', $okDel ? 'Success' : 'Failed');
-        header('Location: LoginLogs.php?deleted=success');
+        $description = 'Deleted a ' . $logSource . ' log entry (#' . $logId . ')';
+        if ($okDel) $description = superAdminDeletionLogDescription($description, $reason);
+        logSystem($connect, $userId, $actorName, $actorRole, 'System', $description, $okDel ? 'Success' : 'Failed');
+        header('Location: LoginLogs.php?deleted=' . ($okDel ? 'success' : 'error'));
         exit();
     }
 }
@@ -95,12 +113,12 @@ if ($connect) {
 
     $res = mysqli_query($connect, "SELECT *
                                    FROM (
-                                       SELECT ll.id, 'login' AS log_source, ll.user_id, ll.username, ll.login_status, ll.login_time, ll.ip_address, ll.device, ll.browser, ll.os,
+                                       SELECT ll.id, 'login' AS log_source, ll.user_id, ll.username, u.role AS role, ll.login_status, ll.login_time, ll.ip_address, ll.device, ll.browser, ll.os,
                                               u.user_id AS public_user_id, u.first_name, u.last_name
                                        FROM login_logs ll
                                        LEFT JOIN users u ON u.id = ll.user_id
                                        UNION ALL
-                                       SELECT al.id, 'logout' AS log_source, al.user_id, al.username, IFNULL(NULLIF(al.activity_status, ''), 'Success') AS login_status, al.activity_time AS login_time, al.ip_address, al.device, al.browser, al.os,
+                                       SELECT al.id, 'logout' AS log_source, al.user_id, al.username, u.role AS role, IFNULL(NULLIF(al.activity_status, ''), 'Success') AS login_status, al.activity_time AS login_time, al.ip_address, al.device, al.browser, al.os,
                                               u.user_id AS public_user_id, u.first_name, u.last_name
                                        FROM activity_logs al
                                        LEFT JOIN users u ON u.id = al.user_id
@@ -169,7 +187,7 @@ function ipDisplay($ip) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Login Logs | UiAttend</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../../css/SuperAdmin/LoginLogs.css?v=1.4">
+    <link rel="stylesheet" href="../../css/SuperAdmin/LoginLogs.css?v=1.9">
     <link rel="stylesheet" href="../../css/shared/row-menu.css?v=1.0">
     <link rel="stylesheet" href="../../css/shared/notifications.css?v=1.2">
 </head>
@@ -212,9 +230,9 @@ function ipDisplay($ip) {
             </a>
             <a href="RegistrationApproval.php" class="side-item">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="9" cy="7" r="4"></circle>
-                    <polyline points="16 11 18 13 22 9"></polyline>
+                    <path d="m2 10 10-5 10 5-10 5-10-5z"></path>
+                    <path d="M6 12.5V17c0 2 12 2 12 0v-4.5"></path>
+                    <path d="M22 10v6"></path>
                 </svg>
                 Pending Registration
                 <?php if ($pendingApprovals > 0): ?><span class="side-badge"><?php echo $pendingApprovals; ?></span><?php endif; ?>
@@ -230,7 +248,7 @@ function ipDisplay($ip) {
 
             <?php include __DIR__ . '/../shared/attendance_nav.php'; ?>
 
-            <span class="sidebar-label sidebar-label-group">System</span>
+            <span class="sidebar-label sidebar-label-group">Logs</span>
             <a href="LoginLogs.php" class="side-item active">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
@@ -245,6 +263,7 @@ function ipDisplay($ip) {
                 </svg>
                 Activity Logs
             </a>
+            <?php include __DIR__ . '/../shared/system_logs_nav.php'; ?>
         </nav>
 
         <div class="sidebar-footer">
@@ -365,10 +384,16 @@ function ipDisplay($ip) {
                             <h3>All Sign-in and Logout Transactions</h3>
                             <p>Recent login and logout activity across the platform (latest 300 records shown).</p>
                         </div>
-                        <button type="button" class="btn-export">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-                            Export
-                        </button>
+                        <div class="dash-card-actions">
+                            <div class="user-search">
+                                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                                <input type="search" readonly onpointerdown="this.readOnly=false" onkeydown="this.readOnly=false" id="log-search" placeholder="Search username, user ID or IP" autocomplete="off" spellcheck="false" autocapitalize="off">
+                            </div>
+                            <button type="button" class="btn-export">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                                Export
+                            </button>
+                        </div>
                     </div>
 
                     <div class="users-toolbar">
@@ -378,6 +403,16 @@ function ipDisplay($ip) {
                                 <option value="All" selected>All Types (<?php echo $stats['total']; ?>)</option>
                                 <option value="Login">Login (<?php echo $stats['login']; ?>)</option>
                                 <option value="Logout">Logout (<?php echo $stats['logout']; ?>)</option>
+                            </select>
+                        </div>
+                        <div class="filter-select-wrap">
+                            <svg class="filter-select-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>
+                            <select id="login-role-filter" class="filter-select" aria-label="Filter logs by role">
+                                <option value="All" selected>All Roles</option>
+                                <option value="SuperAdmin">Super Admin</option>
+                                <option value="Admin">Admin</option>
+                                <option value="Student">Student</option>
+                                <option value="Unknown">Unknown</option>
                             </select>
                         </div>
                         <div class="filter-select-wrap">
@@ -402,10 +437,6 @@ function ipDisplay($ip) {
                             </button>
                         </div>
 
-                        <div class="user-search">
-                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                            <input type="text" id="log-search" placeholder="Search username, user ID or IP" autocomplete="off">
-                        </div>
                     </div>
 
                     <div class="table-wrap">
@@ -433,6 +464,7 @@ function ipDisplay($ip) {
                                         <?php $logType = logTypeLabel($log); ?>
                                         <tr data-type="<?php echo htmlspecialchars($logType); ?>"
                                             data-status="<?php echo htmlspecialchars($log['login_status']); ?>"
+                                            data-role="<?php echo htmlspecialchars(in_array($log['role'] ?? '', ['User', 'Student'], true) ? 'Student' : ((string)($log['role'] ?? '') !== '' ? (string)$log['role'] : 'Unknown')); ?>"
                                             data-user="<?php echo htmlspecialchars(strtolower($log['username'] ?? '')); ?>"
                                             data-user-id="<?php echo htmlspecialchars(strtolower($log['public_user_id'] ?? '')); ?>"
                                             data-date="<?php echo htmlspecialchars(date('Y-m-d', strtotime($log['login_time']))); ?>"
@@ -444,6 +476,7 @@ function ipDisplay($ip) {
                                                     <div class="user-meta">
                                                         <span class="user-name"><?php echo htmlspecialchars(logDisplayName($log)); ?></span>
                                                         <span class="user-username">@<?php echo htmlspecialchars($log['username'] ?? 'unknown'); ?></span>
+                                                        <span class="user-role"><?php echo htmlspecialchars(in_array($log['role'] ?? '', ['User', 'Student'], true) ? 'Student' : ((string)($log['role'] ?? '') !== '' ? (string)$log['role'] : 'Unknown')); ?></span>
                                                     </div>
                                                 </div>
                                             </td>
@@ -475,6 +508,7 @@ function ipDisplay($ip) {
     </div>
 
     <script src="../../javascript/shared/notifications.js?v=1.2"></script>
-    <script src="../../javascript/SuperAdmin/LoginLogs.js?v=1.7"></script>
+    <script src="../../javascript/shared/table_export.js?v=1"></script>
+    <script src="../../javascript/SuperAdmin/LoginLogs.js?v=1.9"></script>
 </body>
 </html>

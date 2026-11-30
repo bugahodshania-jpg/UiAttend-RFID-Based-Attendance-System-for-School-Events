@@ -10,5 +10,5 @@
 
 # Friendly 403 error page (absolute URL) - this forces an external redirect so the browser
 # navigates to the error page URL instead of staying on the .js URL.
-ErrorDocument 403 http://localhost/UiAttend/views/error.html
+ErrorDocument 403 http://localhost/UiAttend_system/views/error.html
 

@@ -26,10 +26,7 @@ $myDeletePending = 0;
 $pendingConcerns = 0;
 
 require_once __DIR__ . '/../../server/db.php';
-if (!empty($_SESSION['attendance_org_admin'])) {
-    header('Location: AdminDashboard.php');
-    exit();
-}
+require_once __DIR__ . '/../../server/delete_request_evidence.php';
 $adminPrivileges = $connect ? getAdminPrivileges($connect, $userId) : getDefaultAdminPrivileges();
 $canApproveRegistration = !empty($adminPrivileges['can_approve_registration']);
 $canRequestDeletion = !empty($adminPrivileges['can_request_deletion']);
@@ -72,6 +69,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $connect) {
     }
 
     if ($action === 'delete_request' && $targetId > 0) {
+        $reqReason = trim(isset($_POST['reason']) ? (string)$_POST['reason'] : '');
+        if (deletionReasonError($reqReason) !== null) {
+            header('Location: RegistrationApproval.php?requested=reason');
+            exit();
+        }
+        if (deletionEvidenceError($_FILES['proof'] ?? null, $reqReason) !== null) {
+            header('Location: RegistrationApproval.php?requested=proof');
+            exit();
+        }
         $tName = '';
         $tUsername = '';
         $st = mysqli_prepare($connect, "SELECT username, first_name, last_name FROM users WHERE id = ? LIMIT 1");
@@ -87,17 +93,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $connect) {
         }
         $stmt2 = mysqli_prepare($connect, "INSERT INTO delete_requests (requested_by, requested_by_username, target_type, target_id, target_label, reason, status) VALUES (?, ?, 'registration', ?, ?, ?, 'Pending')");
         $okReq = false;
+        $requestId = 0;
         if ($stmt2) {
             $reqBy = $_SESSION['auth_username'] ?? '';
             $reqLabel = ($tName !== '' ? $tName : '@' . $tUsername);
-            $reqReason = trim(isset($_POST['reason']) ? (string)$_POST['reason'] : '');
             mysqli_stmt_bind_param($stmt2, 'isiss', $userId, $reqBy, $targetId, $reqLabel, $reqReason);
             $okReq = mysqli_stmt_execute($stmt2);
+            if ($okReq) $requestId = (int)mysqli_insert_id($connect);
             mysqli_stmt_close($stmt2);
+            $okReq = completeDeletionRequestWithEvidence($connect, $okReq, $_FILES['proof']);
         }
         $actorName = $_SESSION['auth_username'] ?? '';
         $actorRole = $_SESSION['auth_role'] ?? 'Admin';
-        logActivity($connect, $userId, $actorName, $actorRole, 'Registration', ($okReq ? 'Requested deletion of registration for ' : 'Failed to request deletion of registration for ') . ($tName !== '' ? $tName : '@' . $tUsername), $okReq ? 'Success' : 'Failed');
+        logActivity($connect, $userId, $actorName, $actorRole, 'Registration', ($okReq ? 'Submitted delete request #' . $requestId . ' for registration ' : 'Failed to request deletion of registration for ') . ($tName !== '' ? $tName : '@' . $tUsername), $okReq ? 'Success' : 'Failed');
         header('Location: RegistrationApproval.php?requested=' . ($okReq ? 'success' : 'error'));
         exit();
     }
@@ -113,7 +121,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $connect) {
         }
         $tName = '';
         $tUsername = '';
-        $st = mysqli_prepare($connect, "SELECT username, first_name, last_name FROM users WHERE id = ? LIMIT 1");
+        $tEmail    = '';
+        $st = mysqli_prepare($connect, "SELECT username, first_name, last_name, email FROM users WHERE id = ? LIMIT 1");
         if ($st) {
             mysqli_stmt_bind_param($st, 'i', $targetId);
             mysqli_stmt_execute($st);
@@ -121,12 +130,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $connect) {
             if ($rr && $tr = mysqli_fetch_assoc($rr)) {
                 $tUsername = $tr['username'] ?? '';
                 $tName = trim(($tr['first_name'] ?? '') . ' ' . ($tr['last_name'] ?? ''));
+                $tEmail = $tr['email'] ?? '';
             }
             mysqli_stmt_close($st);
         }
         $actorName = $_SESSION['auth_username'] ?? '';
         $actorRole = $_SESSION['auth_role'] ?? 'Admin';
         logActivity($connect, $userId, $actorName, $actorRole, 'Registration', ucfirst(strtolower($newStatus)) . ' registration for ' . ($tName !== '' ? $tName : '@' . $tUsername), $okAct ? 'Success' : 'Failed');
+        /* Email the approved student that the account is ready, and record it in the System Logs for whoever approved it. */
+        if ($okAct && $newStatus === 'Approved' && $tEmail !== '') {
+            notifyRegistrationApproved($connect, $tEmail, $tName, $tUsername, $userId, $actorName, $actorRole);
+        }
         header('Location: RegistrationApproval.php?done=' . strtolower($newStatus));
         exit();
     }
@@ -171,7 +185,7 @@ if ($connect) {
          TRIM(BOTH ', ' FROM CONCAT_WS(', ', NULLIF(ua.street,''), NULLIF(ua.barangay,''), NULLIF(ua.city_municipality,''), NULLIF(ua.province,''), NULLIF(ua.country,''), NULLIF(ua.zip_code,''))) AS address
          FROM users u
          LEFT JOIN user_addresses ua ON ua.user_id = u.id
-         WHERE u.role <> 'SuperAdmin'
+         WHERE u.role IN ('User','Student')
            AND u.approval_status = 'Pending'
          ORDER BY u.created_at DESC");
     if ($res) {
@@ -181,10 +195,11 @@ if ($connect) {
     }
     $users = mergeRejectedIntoApprovalList($connect, $users, true);
     $users = array_values(array_filter($users, function ($u) {
-        return ($u['approval_status'] ?? '') !== 'Approved';
+        return ($u['approval_status'] ?? '') !== 'Approved'
+            && in_array(($u['role'] ?? ''), ['User', 'Student'], true);
     }));
 
-    $qA = mysqli_query($connect, "SELECT COUNT(*) AS c FROM users WHERE role <> 'SuperAdmin' AND (approval_status = 'Approved' OR approval_status IS NULL OR approval_status = '')");
+    $qA = mysqli_query($connect, "SELECT COUNT(*) AS c FROM users WHERE role IN ('User','Student') AND (approval_status = 'Approved' OR approval_status IS NULL OR approval_status = '')");
     if ($qA && $aRow = mysqli_fetch_assoc($qA)) {
         $approvedCount = (int)$aRow['c'];
     }
@@ -239,9 +254,10 @@ function roleClass($role) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Registration Approval | UiAttend</title>
+    <title>Pending Registration | UiAttend</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../../css/Admin/RegistrationApproval.css?v=3.13">
+    <link rel="stylesheet" href="../../css/Admin/RegistrationApproval.css?v=3.15">
+    <link rel="stylesheet" href="../../css/shared/deletion_proof.css?v=1.5">
     <link rel="stylesheet" href="../../css/shared/row-menu.css?v=1.0">
 </head>
 
@@ -260,54 +276,7 @@ function roleClass($role) {
         </div>
 
         <nav class="sidebar-nav">
-            <span class="sidebar-label">Main</span>
-            <a href="AdminDashboard.php" class="side-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <rect x="3" y="3" width="7" height="7"></rect>
-                    <rect x="14" y="3" width="7" height="7"></rect>
-                    <rect x="14" y="14" width="7" height="7"></rect>
-                    <rect x="3" y="14" width="7" height="7"></rect>
-                </svg>
-                Dashboard
-            </a>
-
-            <span class="sidebar-label sidebar-label-group">Management</span>
-            <a href="Users_management.php" class="side-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="9" cy="7" r="4"></circle>
-                    <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-                    <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-                </svg>
-                Users Management
-            </a>
-            <a href="RegistrationApproval.php" class="side-item active">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="9" cy="7" r="4"></circle>
-                    <polyline points="16 11 18 13 22 9"></polyline>
-                </svg>
-                Pending Registration
-                <?php if ($counts['Pending'] > 0): ?><span class="side-badge"><?php echo $counts['Pending']; ?></span><?php endif; ?>
-            </a>
-            <a href="MyDeleteRequest.php" class="side-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="3 6 5 6 21 6"></polyline>
-                    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
-                </svg>
-                My Delete Request
-                <?php if ($myDeletePending > 0): ?><span class="side-badge badge-red"><?php echo $myDeletePending; ?></span><?php endif; ?>
-            </a>
-
-            <?php include __DIR__ . '/../shared/attendance_nav.php'; ?>
-
-            <span class="sidebar-label sidebar-label-group">System</span>
-            <a href="ActivityLogs.php" class="side-item">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-                </svg>
-                Activity Logs
-            </a>
+            <?php include __DIR__ . '/_sidebar_nav.php'; ?>
         </nav>
 
         <div class="sidebar-footer">
@@ -373,7 +342,7 @@ function roleClass($role) {
                 <button class="menu-toggle" id="menu-toggle" aria-label="Toggle menu">
                     <span></span><span></span><span></span>
                 </button>
-                <h3 class="topbar-title">Registration Approval</h3>
+                <h3 class="topbar-title">Pending Registration</h3>
             </div>
             <div class="topbar-right">
                 <div class="topbar-date">
@@ -396,10 +365,10 @@ function roleClass($role) {
                 <div class="welcome-left">
                     <span class="welcome-badge">MANAGEMENT</span>
                     <h2 class="welcome-heading">
-                        Registration <span class="gradient-text">Approvals</span>
+                        Student <span class="gradient-text">Pending Registration</span>
                     </h2>
                     <p class="welcome-subtitle">
-                        Review new sign-up requests. Approved accounts can sign in immediately.
+                        Review pending student registrations and approve or reject each request.
                     </p>
                 </div>
             </section>
@@ -418,15 +387,15 @@ function roleClass($role) {
             <?php endif; ?>
 
             <?php if (isset($_GET['requested'])): ?>
-                <div class="flash-notice<?php echo $_GET['requested'] === 'error' ? ' flash-rejected' : ''; ?>" id="toastRequested">
+                <div class="flash-notice<?php echo $_GET['requested'] !== 'success' ? ' flash-rejected' : ''; ?>" id="toastRequested">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <?php if ($_GET['requested'] === 'error'): ?>
+                        <?php if ($_GET['requested'] !== 'success'): ?>
                             <circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line>
                         <?php else: ?>
                             <polyline points="20 6 9 17 4 12"></polyline>
                         <?php endif; ?>
                     </svg>
-                    <?php echo $_GET['requested'] === 'error' ? 'Failed to send deletion request. Please try again.' : 'Deletion request sent. It now awaits Super Admin approval.'; ?>
+                    <?php echo $_GET['requested'] === 'reason' ? 'Explain the reason in at least 20 characters and three words.' : ($_GET['requested'] === 'proof' ? 'Attach a PDF, JPEG, or PNG proof file no larger than 5 MB.' : ($_GET['requested'] === 'error' ? 'Failed to send deletion request. Please try again.' : 'Deletion request sent. It now awaits Super Admin approval.')); ?>
                 </div>
             <?php endif; ?>
 
@@ -485,15 +454,14 @@ function roleClass($role) {
                 <div class="stat-card">
                     <div class="stat-icon icon-blue">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                            <circle cx="9" cy="7" r="4"></circle>
-                            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-                            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                            <path d="m2 10 10-5 10 5-10 5-10-5z"></path>
+                            <path d="M6 12.5V17c0 2 12 2 12 0v-4.5"></path>
+                            <path d="M22 10v6"></path>
                         </svg>
                     </div>
                     <div class="stat-info">
                         <span class="stat-value"><?php echo $counts['all']; ?></span>
-                        <span class="stat-label">Total Accounts</span>
+                        <span class="stat-label">Total Student Registered</span>
                     </div>
                 </div>
             </section>
@@ -503,8 +471,8 @@ function roleClass($role) {
                 <div class="dash-card span-12">
                     <div class="dash-card-head">
                         <div>
-                            <h3>Pending Registrations</h3>
-                            <p>All registration requests across every role.</p>
+                            <h3>Pending Student Registrations</h3>
+                            <p>Student registration requests awaiting approval.</p>
                         </div>
                     </div>
 
@@ -519,7 +487,7 @@ function roleClass($role) {
                         </div>
                         <div class="user-search">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                            <input type="text" id="user-id-search" placeholder="Search User ID" autocomplete="off">
+                            <input type="search" readonly onpointerdown="this.readOnly=false" onkeydown="this.readOnly=false" id="user-id-search" placeholder="Search User ID" autocomplete="off" spellcheck="false" autocapitalize="off">
                         </div>
                     </div>
 
@@ -810,7 +778,7 @@ function roleClass($role) {
             <p class="confirm-text">You are about to request deletion of <strong id="request-delete-name"></strong> (<span id="request-delete-user"></span>). The Super Admin must approve this before the account is permanently deleted.</p>
             <div class="confirm-actions">
                 <button type="button" class="confirm-btn confirm-cancel" id="request-delete-cancel">Cancel</button>
-                <form method="POST" action="RegistrationApproval.php" id="request-delete-form" style="display:inline;">
+                <form method="POST" action="RegistrationApproval.php" id="request-delete-form" enctype="multipart/form-data" style="display:inline;">
                     <input type="hidden" name="target_id" id="request-delete-target" value="">
                     <input type="hidden" name="action" value="delete_request">
                     <input type="hidden" name="reason" id="delete-reason" value="">
@@ -824,9 +792,14 @@ function roleClass($role) {
     <div class="confirm-overlay" id="reason-modal" aria-hidden="true">
         <div class="confirm-card reason-card" role="dialog" aria-modal="true">
             <h3 class="confirm-title">Reason for deletion</h3>
-            <p class="confirm-text">Briefly explain why this record should be deleted. The Super Admin will review this reason before approving.</p>
-            <label class="reason-label" for="reason-input">Reason</label>
-            <textarea class="reason-textarea" id="reason-input" maxlength="255" placeholder="e.g., Duplicate entry, inactive account, incorrect record, data cleanup…"></textarea>
+            <p class="confirm-text">Explain why this registration should be deleted and attach supporting proof for the Super Admin to review.</p>
+            <div class="deletion-reason-field">
+                <label class="reason-label" for="reason-input">Reason</label>
+                <textarea class="reason-textarea" id="reason-input" data-deletion-reason minlength="20" maxlength="255" placeholder="Describe what is wrong with this registration and why it should be removed" required aria-describedby="reason-input-guidance reason-input-error"></textarea>
+                <div class="deletion-reason-guidance"><span id="reason-input-guidance">At least 20 characters and 3 words.</span><span class="deletion-reason-count">0 / 255</span></div>
+                <p class="deletion-reason-error" id="reason-input-error" role="alert" hidden></p>
+            </div>
+            <?php $proofInputId = 'delete-proof'; $proofFormId = 'request-delete-form'; include __DIR__ . '/../shared/deletion_proof_field.php'; ?>
             <div class="confirm-actions">
                 <button type="button" class="confirm-btn confirm-cancel" id="reason-cancel">Cancel</button>
                 <button type="button" class="confirm-btn confirm-reject" id="reason-confirm" disabled>Submit Request</button>
@@ -853,7 +826,9 @@ function roleClass($role) {
         </div>
     </div>
 
-    <script src="../../javascript/Admin/RegistrationApproval.js?v=2.5"></script>
+    <script src="../../javascript/shared/deletion_proof.js?v=1.1"></script>
+    <script src="../../javascript/shared/deletion_reason.js?v=1.0"></script>
+    <script src="../../javascript/Admin/RegistrationApproval.js?v=2.7"></script>
     <script src="../../javascript/shared_row_menu.js?v=1.0"></script>
     <script src="../../javascript/shared_password_confirm.js?v=4"></script>
 </body>

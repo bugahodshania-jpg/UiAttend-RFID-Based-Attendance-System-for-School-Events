@@ -1,8 +1,11 @@
 <?php
 require_once __DIR__ . '/../../server/attendance_records.php';
 require_once __DIR__ . '/../../server/user_school_info.php';
+require_once __DIR__ . '/../../server/scanned_uids.php';
 
 $rfidUidRows = [];
+$scannedUidRows = [];
+$showScannedUids = (($_SESSION['auth_role'] ?? '') === 'SuperAdmin');
 $rfidOrgScope = null;
 $rfidUpdated = (string)($_GET['updated'] ?? '');
 if ($connect) {
@@ -51,6 +54,9 @@ if ($connect) {
         }
         mysqli_free_result($res);
     }
+    if ($showScannedUids) {
+        $scannedUidRows = listAvailableScannedUids($connect);
+    }
     mysqli_close($connect);
     $connect = null;
 }
@@ -60,15 +66,16 @@ $attendanceTopbar = 'RFID UIDs';
 $attendanceBadge = 'CARDS';
 $attendanceHeadingHtml = 'RFID <span class="gradient-text">UIDs</span>';
 $attendanceSubtitle = $rfidOrgScope
-    ? 'Card numbers for students in ' . attendanceAdminScopeLabel($rfidOrgScope) . '.'
+    ? 'Card numbers registered to each student.'
     : 'Card numbers registered to each user. The reader must send this exact UID.';
 $attendanceCustomMain = __DIR__ . '/rfid_uids_main.php';
 $attendanceExtraCss = [
-    '../../css/shared/attendance_records.css?v=1.8',
+    '../../css/shared/attendance_records.css?v=1.9',
     '../../css/shared/row-menu.css',
     '../../css/shared/event_configuration.css?v=1.6',
 ];
 $attendanceExtraJs = [
     '../../javascript/shared_row_menu.js?v=1.0',
-    '../../javascript/shared/rfid_uids.js?v=1.1',
+    '../../javascript/shared/rfid_uids.js?v=1.2',
+    '../../javascript/shared/scanned_uids.js?v=1.1',
 ];

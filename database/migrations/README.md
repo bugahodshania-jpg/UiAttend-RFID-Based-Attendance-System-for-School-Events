@@ -13,3 +13,7 @@ After migration, sign in as Super Admin and open views/organization_portal.php. 
 Fresh installations: import either existing initialization SQL file, then run this migration to seed categories, organizations and default audiences. Both initialization scripts include the same additive schema.
 
 The migration verifies fingerprints of original account fields, schedule IDs/names/windows and attendance punches, including created/updated timestamps. Reruns skip seed/backfill once the version is committed.
+
+## Unsuccessful sign-in history cleanup
+
+After the database has been repaired or restored and is running, apply `002_remove_unsuccessful_login_history.sql` manually to `uiattend_event_db`. It removes unsuccessful sign-ins from `login_logs` and failed Login entries from `activity_logs`; successful sign-ins and logouts remain. The final queries should both return zero. The organization migration runner does not apply this cleanup file.

@@ -41,7 +41,16 @@ if ($connect) {
 }
 
 if ($ok) {
-    echo json_encode(['ok' => true]);
+    $intent = (string)($_POST['confirm_intent'] ?? '');
+    if ($intent !== '') {
+        require_once __DIR__ . '/actor_password_proof.php';
+        $proofToken = issueActorPasswordProof($actorId, $intent, (int)($_POST['confirm_target_id'] ?? 0));
+        echo json_encode($proofToken === null
+            ? ['ok' => false, 'message' => 'This password confirmation is not available. Refresh the page and try again.']
+            : ['ok' => true, 'proof_token' => $proofToken]);
+    } else {
+        echo json_encode(['ok' => true]);
+    }
 } else {
     echo json_encode(['ok' => false, 'message' => 'Incorrect password. Please try again.']);
 }

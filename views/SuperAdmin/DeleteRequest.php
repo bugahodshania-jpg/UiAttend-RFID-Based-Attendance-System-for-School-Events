@@ -23,6 +23,7 @@ $pendingDelete = 0;
 $pendingConcerns = 0;
 
 require_once __DIR__ . '/../../server/db.php';
+require_once __DIR__ . '/../../server/superadmin_deletion.php';
 
 function ensureDeleteRequestRevertStorage($connect) {
     @mysqli_query($connect, "ALTER TABLE delete_requests MODIFY status ENUM('Pending','Approved','Rejected','Reverted') NOT NULL DEFAULT 'Pending'");
@@ -51,6 +52,21 @@ function fetchRowsByColumn($connect, $table, $column, $value) {
         'attendance_event_history' => true,
         'attendance_records' => true,
         'attendance_concerns' => true,
+        'account_setup_tokens' => true,
+        'admin_privileges' => true,
+        'events' => true,
+        'event_eligible_students' => true,
+        'event_expected_students' => true,
+        'event_registrations' => true,
+        'organization_admin_assignments' => true,
+        'organization_admin_requests' => true,
+        'organization_memberships' => true,
+        'organization_membership_consents' => true,
+        'organization_otp_challenges' => true,
+        'rfid_reader_assignments' => true,
+        'student_enrollments' => true,
+        'notifications' => true,
+        'organization_audit_logs' => true,
     ];
     if (!isset($allowed[$table])) return [];
 
@@ -78,6 +94,21 @@ function createDeleteRequestBackup($connect, $reqRow) {
         $backup['user_sessions'] = fetchRowsByColumn($connect, 'user_sessions', 'user_id', $targetId);
         $backup['user_security_questions'] = fetchRowsByColumn($connect, 'user_security_questions', 'user_id', $targetId);
         $backup['user_addresses'] = fetchRowsByColumn($connect, 'user_addresses', 'user_id', $targetId);
+        $backup['account_setup_tokens'] = fetchRowsByColumn($connect, 'account_setup_tokens', 'user_id', $targetId);
+        $backup['admin_privileges'] = fetchRowsByColumn($connect, 'admin_privileges', 'user_id', $targetId);
+        $backup['student_enrollments'] = fetchRowsByColumn($connect, 'student_enrollments', 'user_id', $targetId);
+        $backup['organization_admin_assignments'] = fetchRowsByColumn($connect, 'organization_admin_assignments', 'user_id', $targetId);
+        $backup['organization_admin_requests'] = fetchRowsByColumn($connect, 'organization_admin_requests', 'user_id', $targetId);
+        $backup['organization_memberships'] = fetchRowsByColumn($connect, 'organization_memberships', 'user_id', $targetId);
+        $backup['organization_membership_consents'] = fetchRowsByColumn($connect, 'organization_membership_consents', 'user_id', $targetId);
+        $backup['organization_otp_challenges'] = fetchRowsByColumn($connect, 'organization_otp_challenges', 'user_id', $targetId);
+        $backup['event_eligible_students'] = fetchRowsByColumn($connect, 'event_eligible_students', 'user_id', $targetId);
+        $backup['event_expected_students'] = fetchRowsByColumn($connect, 'event_expected_students', 'user_id', $targetId);
+        $backup['event_registrations'] = fetchRowsByColumn($connect, 'event_registrations', 'user_id', $targetId);
+        $backup['notifications'] = fetchRowsByColumn($connect, 'notifications', 'recipient_user_id', $targetId);
+        if (empty($backup['notifications'])) {
+            $backup['notifications'] = fetchRowsByColumn($connect, 'notifications', 'actor_user_id', $targetId);
+        }
     } elseif ($targetType === 'login_log') {
         $backup['login_logs'] = fetchRowsByColumn($connect, 'login_logs', 'id', $targetId);
     } elseif ($targetType === 'activity_log') {
@@ -151,7 +182,7 @@ function restoreDeleteRequestBackup($connect, $requestId) {
     if (!is_array($backup)) return false;
 
     mysqli_begin_transaction($connect);
-    $order = ['users', 'user_addresses', 'user_security_questions', 'user_sessions', 'login_logs', 'activity_logs', 'attendance_events', 'attendance_event_history', 'attendance_records', 'attendance_concerns'];
+    $order = ['users', 'user_addresses', 'user_security_questions', 'user_sessions', 'account_setup_tokens', 'admin_privileges', 'student_enrollments', 'organization_admin_assignments', 'organization_admin_requests', 'organization_memberships', 'organization_membership_consents', 'organization_otp_challenges', 'events', 'event_eligible_students', 'event_expected_students', 'event_registrations', 'rfid_reader_assignments', 'notifications', 'organization_audit_logs', 'login_logs', 'activity_logs', 'attendance_events', 'attendance_event_history', 'attendance_records', 'attendance_concerns'];
     foreach ($order as $table) {
         if (empty($backup[$table]) || !is_array($backup[$table])) continue;
         foreach ($backup[$table] as $row) {
@@ -193,10 +224,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $connect && isset($_POST['request_i
     $actorRole = $_SESSION['auth_role'] ?? 'SuperAdmin';
     $isUndoAction = ($reqAction === 'undo' || $reqAction === 'revert');
     $decidedStatus = ($reqAction === 'approve') ? 'Approved' : (($reqAction === 'reject') ? 'Rejected' : ($isUndoAction ? 'Pending' : ''));
+    $approvalReason = trim((string)($_POST['reason'] ?? ''));
+
+    if ($reqAction === 'approve' && superAdminDeletionReasonError($approvalReason) !== null) {
+        header('Location: DeleteRequest.php?decided=reason_required');
+        exit();
+    }
+    if ($reqAction === 'approve' && !ensureSuperAdminDeletionTable($connect)) {
+        header('Location: DeleteRequest.php?decided=approve_failed');
+        exit();
+    }
 
     if (($reqAction === 'approve' || $reqAction === 'reject' || $isUndoAction) && $reqId > 0) {
         $reqRow = null;
-        $st = mysqli_prepare($connect, "SELECT id, requested_by_username, target_type, target_id, target_label, reason, status, decided_at, CASE WHEN decided_at IS NOT NULL AND decided_at >= DATE_SUB(NOW(), INTERVAL 2 DAY) THEN 1 ELSE 0 END AS can_undo FROM delete_requests WHERE id = ? LIMIT 1");
+        $st = mysqli_prepare($connect, "SELECT id, requested_by, requested_by_username, target_type, target_id, target_label, reason, status, decided_at, CASE WHEN decided_at IS NOT NULL AND decided_at >= DATE_SUB(NOW(), INTERVAL 2 DAY) THEN 1 ELSE 0 END AS can_undo FROM delete_requests WHERE id = ? LIMIT 1");
         if ($st) {
             mysqli_stmt_bind_param($st, 'i', $reqId);
             mysqli_stmt_execute($st);
@@ -206,96 +247,191 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $connect && isset($_POST['request_i
         }
 
         $okAct = false;
+        $statusUpdated = false;
+        $deleteTransaction = false;
         if ($reqRow) {
+            if ($reqAction === 'approve' && $reqRow['status'] === 'Pending'
+                && !in_array($reqRow['target_type'], ['account', 'registration'], true)) {
+                $deleteTransaction = mysqli_begin_transaction($connect);
+            }
             if ($isUndoAction) {
                 if ((int)($reqRow['can_undo'] ?? 0) === 1 && $reqRow['status'] === 'Approved') {
                     $okAct = restoreDeleteRequestBackup($connect, $reqId);
-                    if ($okAct) {
-                        logActivity($connect, $userId, $actorName, $actorRole, 'System', 'Undid approved deletion request for ' . $reqRow['target_label'] . ' (' . $reqRow['target_type'] . ') and returned it to pending review', 'Success');
-                    } else {
-                        logActivity($connect, $userId, $actorName, $actorRole, 'System', 'Failed to undo approved deletion request for ' . $reqRow['target_label'] . ' (' . $reqRow['target_type'] . ')', 'Failed');
-                    }
                 } elseif ((int)($reqRow['can_undo'] ?? 0) === 1 && $reqRow['status'] === 'Rejected') {
                     $okAct = true;
-                    logActivity($connect, $userId, $actorName, $actorRole, 'System', 'Undid rejected deletion request for ' . $reqRow['target_label'] . ' (' . $reqRow['target_type'] . ') and returned it to pending review', 'Success');
                 }
             } elseif ($reqAction === 'approve') {
-                createDeleteRequestBackup($connect, $reqRow);
                 if ($reqRow['target_type'] === 'account' || $reqRow['target_type'] === 'registration') {
                     $tUserId = (int)$reqRow['target_id'];
-                    if ($tUserId > 0 && $tUserId !== $userId) {
-                        $forTbls = ['users' => 'id', 'user_sessions' => 'user_id', 'user_security_questions' => 'user_id', 'user_addresses' => 'user_id'];
-                        foreach ($forTbls as $tbl => $col) {
-                            $stmt = mysqli_prepare($connect, "DELETE FROM $tbl WHERE $col = ?");
-                            if ($stmt) {
-                                mysqli_stmt_bind_param($stmt, 'i', $tUserId);
-                                if ($tbl === 'users') {
-                                    $okAct = mysqli_stmt_execute($stmt);
-                                } else {
-                                    mysqli_stmt_execute($stmt);
-                                }
-                                mysqli_stmt_close($stmt);
+                    if ($tUserId > 0 && $tUserId !== $userId
+                        && !($reqRow['target_type'] === 'account' && $tUserId === (int)$reqRow['requested_by'])
+                        && $reqRow['status'] === 'Pending' && mysqli_begin_transaction($connect)) {
+                        $deleteTransaction = true;
+                    }
+                    if ($deleteTransaction && createDeleteRequestBackup($connect, $reqRow)) {
+                        // Nullify references that are nullable/actor references
+                        $nullify = [
+                            ['events', 'created_by', $tUserId],
+                            ['events', 'approved_by', $tUserId],
+                            ['rfid_reader_assignments', 'assigned_by', $tUserId],
+                            ['organization_admin_assignments', 'assigned_by', $tUserId],
+                            ['organization_admin_requests', 'reviewed_by', $tUserId],
+                            ['organization_memberships', 'verified_by', $tUserId],
+                            ['student_enrollments', 'verified_by', $tUserId],
+                            ['organization_audit_logs', 'actor_user_id', $tUserId],
+                        ];
+                        foreach ($nullify as $n) {
+                            list($tbl, $col, $val) = $n;
+                            $nstmt = @mysqli_prepare($connect, "UPDATE `$tbl` SET `$col` = NULL WHERE `$col` = ?");
+                            if ($nstmt) {
+                                mysqli_stmt_bind_param($nstmt, 'i', $val);
+                                @mysqli_stmt_execute($nstmt);
+                                mysqli_stmt_close($nstmt);
                             }
+                        }
+                        // Delete dependent records
+                        $deleteOrder = [
+                            ['notifications', 'recipient_user_id', $tUserId],
+                            ['notifications', 'actor_user_id', $tUserId],
+                            ['organization_otp_challenges', 'user_id', $tUserId],
+                            ['organization_membership_consents', 'user_id', $tUserId],
+                            ['organization_memberships', 'user_id', $tUserId],
+                            ['organization_admin_requests', 'user_id', $tUserId],
+                            ['organization_admin_assignments', 'user_id', $tUserId],
+                            ['rfid_reader_assignments', 'assigned_by', $tUserId],
+                            ['student_enrollments', 'user_id', $tUserId],
+                            ['event_registrations', 'user_id', $tUserId],
+                            ['event_expected_students', 'user_id', $tUserId],
+                            ['event_eligible_students', 'user_id', $tUserId],
+                            ['account_setup_tokens', 'user_id', $tUserId],
+                            ['admin_privileges', 'user_id', $tUserId],
+                            ['user_security_questions', 'user_id', $tUserId],
+                            ['user_addresses', 'user_id', $tUserId],
+                            ['user_sessions', 'user_id', $tUserId],
+                        ];
+                        foreach ($deleteOrder as $d) {
+                            list($tbl, $col, $val) = $d;
+                            $dst = @mysqli_prepare($connect, "DELETE FROM `$tbl` WHERE `$col` = ?");
+                            if ($dst) {
+                                mysqli_stmt_bind_param($dst, 'i', $val);
+                                @mysqli_stmt_execute($dst);
+                                mysqli_stmt_close($dst);
+                            }
+                        }
+                        // Finally delete user
+                        $stmt = mysqli_prepare($connect, "DELETE FROM users WHERE id = ?");
+                        if (!$stmt) {
+                            $okAct = false;
+                        } else {
+                            mysqli_stmt_bind_param($stmt, 'i', $tUserId);
+                            $executed = mysqli_stmt_execute($stmt);
+                            $okAct = $executed && mysqli_stmt_affected_rows($stmt) === 1;
+                            mysqli_stmt_close($stmt);
                         }
                     }
                 } elseif ($reqRow['target_type'] === 'attendance_event') {
-                    $tId = (int)$reqRow['target_id'];
-                    if ($hist = mysqli_prepare($connect, "DELETE FROM attendance_event_history WHERE event_id = ?")) {
-                        mysqli_stmt_bind_param($hist, 'i', $tId);
-                        mysqli_stmt_execute($hist);
-                        mysqli_stmt_close($hist);
-                    }
-                    if ($stmt = mysqli_prepare($connect, "DELETE FROM attendance_events WHERE id = ?")) {
-                        mysqli_stmt_bind_param($stmt, 'i', $tId);
-                        $okAct = mysqli_stmt_execute($stmt) && mysqli_stmt_affected_rows($stmt) > 0;
-                        mysqli_stmt_close($stmt);
+                    if (!$deleteTransaction || !createDeleteRequestBackup($connect, $reqRow)) {
+                        $okAct = false;
+                    } else {
+                        $tId = (int)$reqRow['target_id'];
+                        if ($hist = mysqli_prepare($connect, "DELETE FROM attendance_event_history WHERE event_id = ?")) {
+                            mysqli_stmt_bind_param($hist, 'i', $tId);
+                            mysqli_stmt_execute($hist);
+                            mysqli_stmt_close($hist);
+                        }
+                        if ($stmt = mysqli_prepare($connect, "DELETE FROM attendance_events WHERE id = ?")) {
+                            mysqli_stmt_bind_param($stmt, 'i', $tId);
+                            $okAct = mysqli_stmt_execute($stmt) && mysqli_stmt_affected_rows($stmt) > 0;
+                            mysqli_stmt_close($stmt);
+                        }
                     }
                 } elseif ($reqRow['target_type'] === 'attendance_record') {
-                    $tId = (int)$reqRow['target_id'];
-                    if ($concerns = mysqli_prepare($connect, "DELETE FROM attendance_concerns WHERE record_id = ?")) {
-                        mysqli_stmt_bind_param($concerns, 'i', $tId);
-                        mysqli_stmt_execute($concerns);
-                        mysqli_stmt_close($concerns);
-                    }
-                    if ($stmt = mysqli_prepare($connect, "DELETE FROM attendance_records WHERE id = ?")) {
-                        mysqli_stmt_bind_param($stmt, 'i', $tId);
-                        $okAct = mysqli_stmt_execute($stmt) && mysqli_stmt_affected_rows($stmt) > 0;
-                        mysqli_stmt_close($stmt);
+                    if (!$deleteTransaction || !createDeleteRequestBackup($connect, $reqRow)) {
+                        $okAct = false;
+                    } else {
+                        $tId = (int)$reqRow['target_id'];
+                        if ($concerns = mysqli_prepare($connect, "DELETE FROM attendance_concerns WHERE record_id = ?")) {
+                            mysqli_stmt_bind_param($concerns, 'i', $tId);
+                            mysqli_stmt_execute($concerns);
+                            mysqli_stmt_close($concerns);
+                        }
+                        if ($stmt = mysqli_prepare($connect, "DELETE FROM attendance_records WHERE id = ?")) {
+                            mysqli_stmt_bind_param($stmt, 'i', $tId);
+                            $okAct = mysqli_stmt_execute($stmt) && mysqli_stmt_affected_rows($stmt) > 0;
+                            mysqli_stmt_close($stmt);
+                        }
                     }
                 } elseif ($reqRow['target_type'] === 'login_log' || $reqRow['target_type'] === 'activity_log') {
-                    $tbl = $reqRow['target_type'] === 'login_log' ? 'login_logs' : 'activity_logs';
-                    $tId = (int)$reqRow['target_id'];
-                    $stmt = mysqli_prepare($connect, "DELETE FROM $tbl WHERE id = ?");
-                    if ($stmt) {
-                        mysqli_stmt_bind_param($stmt, 'i', $tId);
-                        $okAct = mysqli_stmt_execute($stmt);
-                        mysqli_stmt_close($stmt);
+                    if (!$deleteTransaction || !createDeleteRequestBackup($connect, $reqRow)) {
+                        $okAct = false;
+                    } else {
+                        $tbl = $reqRow['target_type'] === 'login_log' ? 'login_logs' : 'activity_logs';
+                        $tId = (int)$reqRow['target_id'];
+                        $stmt = mysqli_prepare($connect, "DELETE FROM $tbl WHERE id = ?");
+                        if ($stmt) {
+                            mysqli_stmt_bind_param($stmt, 'i', $tId);
+                            $okAct = mysqli_stmt_execute($stmt) && mysqli_stmt_affected_rows($stmt) === 1;
+                            mysqli_stmt_close($stmt);
+                        }
                     }
                 }
-                logActivity($connect, $userId, $actorName, $actorRole, 'System', 'Approved deletion request for ' . $reqRow['target_label'] . ' (' . $reqRow['target_type'] . ')', $okAct ? 'Success' : 'Failed');
             } else {
                 $okAct = true;
-                logActivity($connect, $userId, $actorName, $actorRole, 'System', 'Rejected deletion request for ' . $reqRow['target_label'] . ' (' . $reqRow['target_type'] . ')', 'Success');
             }
 
             $updateSql = $isUndoAction
                 ? "UPDATE delete_requests SET status = ?, decided_by = NULL, decided_by_username = NULL, decided_at = NULL WHERE id = ?"
                 : "UPDATE delete_requests SET status = ?, decided_by = ?, decided_by_username = ?, decided_at = NOW() WHERE id = ?";
             $stmt = mysqli_prepare($connect, $updateSql);
-            if ($stmt && (!$isUndoAction || $okAct)) {
-                if ($isUndoAction) {
-                    mysqli_stmt_bind_param($stmt, 'si', $decidedStatus, $reqId);
-                } else {
-                    mysqli_stmt_bind_param($stmt, 'sisi', $decidedStatus, $userId, $actorName, $reqId);
+            if ($stmt) {
+                if ($okAct) {
+                    if ($isUndoAction) {
+                        mysqli_stmt_bind_param($stmt, 'si', $decidedStatus, $reqId);
+                    } else {
+                        mysqli_stmt_bind_param($stmt, 'sisi', $decidedStatus, $userId, $actorName, $reqId);
+                    }
+                    $statusUpdated = mysqli_stmt_execute($stmt) && mysqli_stmt_affected_rows($stmt) === 1;
                 }
-                mysqli_stmt_execute($stmt);
                 mysqli_stmt_close($stmt);
+            }
+            if ($reqAction === 'approve' && $okAct && $statusUpdated) {
+                $statusUpdated = recordSuperAdminDeletion($connect, $userId, (string)$actorName, (string)$reqRow['target_type'], (int)$reqRow['target_id'], (string)$reqRow['target_label'], $approvalReason);
+            }
+            if ($deleteTransaction) {
+                if (!$okAct || !$statusUpdated || !mysqli_commit($connect)) {
+                    mysqli_rollback($connect);
+                    $okAct = false;
+                    $statusUpdated = false;
+                }
+            }
+            if ($reqAction === 'approve') {
+                if (!($okAct && $statusUpdated && $reqRow['target_type'] === 'account')) {
+                    logSystem($connect, $userId, $actorName, $actorRole, 'System',
+                        $okAct && $statusUpdated
+                            ? superAdminDeletionLogDescription('Approved deletion request for ' . $reqRow['target_label'] . ' (' . $reqRow['target_type'] . ')', $approvalReason)
+                            : 'Failed to approve deletion request for ' . $reqRow['target_label'] . ' (' . $reqRow['target_type'] . ')',
+                        $okAct && $statusUpdated ? 'Success' : 'Failed');
+                }
+                if ($okAct && $statusUpdated && $reqRow['target_type'] === 'account') {
+                    logActivity($connect, $userId, $actorName, $actorRole, 'Account',
+                        superAdminDeletionLogDescription('Approved delete request #' . $reqId . ' for account ' . $reqRow['target_label'] . '; account deleted.', $approvalReason), 'Success');
+                }
+            } elseif ($isUndoAction) {
+                logSystem($connect, $userId, $actorName, $actorRole, 'System',
+                    ($okAct && $statusUpdated ? 'Undid ' : 'Failed to undo ') . strtolower((string)$reqRow['status']) . ' deletion request for ' . $reqRow['target_label'] . ' (' . $reqRow['target_type'] . ')',
+                    $okAct && $statusUpdated ? 'Success' : 'Failed');
+            } else {
+                logSystem($connect, $userId, $actorName, $actorRole, 'System',
+                    ($okAct && $statusUpdated ? 'Rejected' : 'Failed to reject') . ' deletion request for ' . $reqRow['target_label'] . ' (' . $reqRow['target_type'] . ')',
+                    $okAct && $statusUpdated ? 'Success' : 'Failed');
             }
         }
         if ($isUndoAction) {
-            header('Location: DeleteRequest.php?decided=' . ($okAct ? 'undone' : 'undo_failed'));
+            header('Location: DeleteRequest.php?decided=' . ($okAct && $statusUpdated ? 'undone' : 'undo_failed'));
         } else {
-            header('Location: DeleteRequest.php?decided=' . ($reqAction === 'approve' ? 'approved' : 'rejected'));
+            header('Location: DeleteRequest.php?decided=' . ($reqAction === 'approve'
+                ? ($okAct && $statusUpdated ? 'approved' : 'approve_failed')
+                : ($okAct && $statusUpdated ? 'rejected' : 'reject_failed')));
         }
         exit();
     }
@@ -320,7 +456,7 @@ if ($connect) {
         mysqli_stmt_close($stmt);
     }
 
-    $res = mysqli_query($connect, "SELECT dr.id, dr.requested_by, dr.requested_by_username, dr.target_type, dr.target_id, dr.target_label, dr.reason, dr.status, dr.decided_by, dr.decided_by_username, dr.created_at, dr.decided_at,
+    $res = mysqli_query($connect, "SELECT dr.id, dr.requested_by, dr.requested_by_username, dr.target_type, dr.target_id, dr.target_label, dr.reason, dr.status, dr.decided_by, dr.decided_by_username, dr.created_at, dr.decided_at, p.original_name AS proof_name, p.mime_type AS proof_mime,
         CASE WHEN drb.id IS NULL OR drb.restored_at IS NOT NULL THEN 0 ELSE 1 END AS can_revert,
         CASE WHEN dr.decided_at IS NOT NULL AND dr.decided_at >= DATE_SUB(NOW(), INTERVAL 2 DAY) THEN 1 ELSE 0 END AS can_undo,
         NULLIF(CONCAT_WS(' ', u.first_name, u.last_name), '') AS requester_name,
@@ -334,6 +470,7 @@ if ($connect) {
         LEFT JOIN activity_logs tgtact ON tgtact.id = dr.target_id AND dr.target_type = 'activity_log'
         LEFT JOIN users tgtactuser ON tgtactuser.id = tgtact.user_id
         LEFT JOIN delete_request_backups drb ON drb.request_id = dr.id
+        LEFT JOIN delete_request_proofs p ON p.request_id = dr.id
         ORDER BY FIELD(dr.status, 'Pending', 'Approved', 'Rejected', 'Reverted'), dr.created_at DESC");
     if ($res) {
         while ($row = mysqli_fetch_assoc($res)) {
@@ -395,9 +532,17 @@ function reqInitial($label) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Delete Request | UiAttend</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../../css/SuperAdmin/DeleteRequest.css?v=1.3">
+    <link rel="stylesheet" href="../../css/SuperAdmin/DeleteRequest.css?v=1.4">
+    <link rel="stylesheet" href="../../css/shared/superadmin_deletion_reason.css?v=1">
     <link rel="stylesheet" href="../../css/shared/row-menu.css?v=1.0">
     <link rel="stylesheet" href="../../css/shared/notifications.css?v=1.2">
+    <style>
+        .toast-success.toast-failed { background: #fef2f2; border-color: #fecaca; border-left-color: #dc2626; }
+        .toast-success.toast-failed .toast-icon { background: #dc2626; }
+        .toast-success.toast-failed .toast-content strong,
+        .toast-success.toast-failed .toast-content span,
+        .toast-success.toast-failed .toast-close { color: #991b1b; }
+    </style>
 </head>
 
 <body>
@@ -438,9 +583,9 @@ function reqInitial($label) {
             </a>
             <a href="RegistrationApproval.php" class="side-item">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="9" cy="7" r="4"></circle>
-                    <polyline points="16 11 18 13 22 9"></polyline>
+                    <path d="m2 10 10-5 10 5-10 5-10-5z"></path>
+                    <path d="M6 12.5V17c0 2 12 2 12 0v-4.5"></path>
+                    <path d="M22 10v6"></path>
                 </svg>
                 Pending Registration
                 <?php if ($pendingApprovals > 0): ?><span class="side-badge"><?php echo $pendingApprovals; ?></span><?php endif; ?>
@@ -456,7 +601,7 @@ function reqInitial($label) {
 
             <?php include __DIR__ . '/../shared/attendance_nav.php'; ?>
 
-            <span class="sidebar-label sidebar-label-group">System</span>
+            <span class="sidebar-label sidebar-label-group">Logs</span>
             <a href="LoginLogs.php" class="side-item">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
@@ -471,6 +616,7 @@ function reqInitial($label) {
                 </svg>
                 Activity Logs
             </a>
+            <?php include __DIR__ . '/../shared/system_logs_nav.php'; ?>
         </nav>
 
         <div class="sidebar-footer">
@@ -555,16 +701,24 @@ function reqInitial($label) {
         <!-- CONTENT -->
         <main class="main-content">
 
-            <?php if (isset($_GET['decided']) && in_array($_GET['decided'], ['approved', 'rejected', 'undone', 'undo_failed'], true)): ?>
-            <div class="toast-success" id="toastDecided">
+            <?php if (isset($_GET['decided']) && in_array($_GET['decided'], ['approved', 'approve_failed', 'reason_required', 'rejected', 'reject_failed', 'undone', 'undo_failed'], true)): ?>
+            <?php $decisionFailed = in_array($_GET['decided'], ['approve_failed', 'reason_required', 'reject_failed', 'undo_failed'], true); ?>
+            <div class="toast-success<?php echo $decisionFailed ? ' toast-failed' : ''; ?>" id="toastDecided">
                 <div class="toast-icon">
+                    <?php if ($decisionFailed): ?>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><line x1="12" y1="7" x2="12" y2="13"></line><circle cx="12" cy="17" r="0.5" fill="currentColor" stroke="none"></circle></svg>
+                    <?php else: ?>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                    <?php endif; ?>
                 </div>
                 <div class="toast-content">
                     <strong>
                         <?php
                             if ($_GET['decided'] === 'approved') echo 'Deletion request approved';
+                            elseif ($_GET['decided'] === 'reason_required') echo 'Deletion reason required';
+                            elseif ($_GET['decided'] === 'approve_failed') echo 'Deletion could not be completed';
                             elseif ($_GET['decided'] === 'rejected') echo 'Deletion request rejected';
+                            elseif ($_GET['decided'] === 'reject_failed') echo 'Rejection could not be completed';
                             elseif ($_GET['decided'] === 'undone') echo 'Decision undone';
                             else echo 'Undo unavailable';
                         ?>
@@ -572,7 +726,10 @@ function reqInitial($label) {
                     <span>
                         <?php
                             if ($_GET['decided'] === 'approved') echo 'The item has been removed and can be restored while a backup is available.';
+                            elseif ($_GET['decided'] === 'reason_required') echo 'Explain the approval reason in at least 20 characters and three words.';
+                            elseif ($_GET['decided'] === 'approve_failed') echo 'The deletion could not be confirmed. The request remains pending; review linked records before retrying.';
                             elseif ($_GET['decided'] === 'rejected') echo 'The item was kept and no deletion was performed.';
+                            elseif ($_GET['decided'] === 'reject_failed') echo 'The request could not be updated. Please try again.';
                             elseif ($_GET['decided'] === 'undone') echo 'The request has been returned to pending review.';
                             else echo 'This decision can only be undone within 2 days, and approved deletions need an available backup.';
                         ?>
@@ -673,7 +830,7 @@ function reqInitial($label) {
 
                         <div class="user-search">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                            <input type="text" id="request-search" placeholder="Search requester ID" autocomplete="off">
+                            <input type="search" readonly onpointerdown="this.readOnly=false" onkeydown="this.readOnly=false" id="request-search" placeholder="Search requester ID" autocomplete="off" spellcheck="false" autocapitalize="off">
                         </div>
                     </div>
 
@@ -709,6 +866,8 @@ function reqInitial($label) {
                                                 'targetName' => (string)$r['target_label'],
                                                 'targetId' => (string)($r['target_public_user_id'] ?? ''),
                                                 'reason' => (string)$r['reason'],
+                                                'proofName' => (string)($r['proof_name'] ?? ''),
+                                                'proofMime' => (string)($r['proof_mime'] ?? ''),
                                                 'created' => (string)($r['created_at'] ?? ''),
                                                 'decided' => (string)($r['decided_at'] ?? ''),
                                                 'decidedBy' => (string)($r['decided_by_username'] ?? ''),
@@ -753,15 +912,15 @@ function reqInitial($label) {
                                                         <div class="row-menu-drawer" role="menu" aria-hidden="true">
                                                             <button type="button" class="row-menu-item" role="menuitem" onclick="openDrViewModal(getMenuRow(this))">
                                                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
-                                                                View
+                                                                Review
                                                             </button>
                                                             <?php if ($r['status'] === 'Pending'): ?>
-                                                            <button type="button" class="row-menu-item" role="menuitem" onclick="openDrApproveModal(<?php echo (int)$r['id']; ?>, '<?php echo htmlspecialchars(addslashes($r['target_label'])); ?>', '<?php echo htmlspecialchars(addslashes($r['requested_by_username'])); ?>', '<?php echo htmlspecialchars(addslashes($r['reason'])); ?>')">
+                                                            <button type="button" class="row-menu-item" role="menuitem" onclick="openDrApproveModal(<?php echo (int)$r['id']; ?>, '<?php echo htmlspecialchars(addslashes($r['target_label'])); ?>', '<?php echo htmlspecialchars(addslashes($r['requested_by_username'])); ?>', '<?php echo htmlspecialchars(addslashes($r['reason'])); ?>', <?php echo !empty($r['proof_name']) ? 'true' : 'false'; ?>)">
                                                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>
                                                                 Approve Deletion
                                                             </button>
                                                             <div class="row-menu-sep" aria-hidden="true"></div>
-                                                            <button type="button" class="row-menu-item row-menu-item-danger" role="menuitem" onclick="openDrRejectModal(<?php echo (int)$r['id']; ?>, '<?php echo htmlspecialchars(addslashes($r['target_label'])); ?>', '<?php echo htmlspecialchars(addslashes($r['requested_by_username'])); ?>', '<?php echo htmlspecialchars(addslashes($r['reason'])); ?>')">
+                                                            <button type="button" class="row-menu-item row-menu-item-danger" role="menuitem" onclick="openDrRejectModal(<?php echo (int)$r['id']; ?>, '<?php echo htmlspecialchars(addslashes($r['target_label'])); ?>', '<?php echo htmlspecialchars(addslashes($r['requested_by_username'])); ?>', '<?php echo htmlspecialchars(addslashes($r['reason'])); ?>', <?php echo !empty($r['proof_name']) ? 'true' : 'false'; ?>)">
                                                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="15" y1="9" x2="9" y2="15"></line><line x1="9" y1="9" x2="15" y2="15"></line></svg>
                                                                 Reject
                                                             </button>
@@ -827,6 +986,16 @@ function reqInitial($label) {
                                 <span class="view-label">Reason</span>
                                 <span class="view-value" id="dr-view-reason"></span>
                             </div>
+                            <div class="view-field">
+                                <span class="view-label">Proof</span>
+                                <span class="view-value" id="dr-view-proof-empty">No proof attached</span>
+                                <div class="view-value" id="dr-view-proof-wrap" hidden>
+                                    <a id="dr-view-proof" href="#" target="_blank" rel="noopener noreferrer">Open proof</a>
+                                    <div class="proof-thumb-wrap" style="margin-top:10px;">
+                                        <img id="dr-view-proof-thumb" src="" alt="Proof image" style="max-width:100%; max-height:200px; border-radius:8px; border:1px solid #e5e7eb; cursor:zoom-in; display:none;" data-full="" />
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                     <div class="view-section">
@@ -861,7 +1030,8 @@ function reqInitial($label) {
                 </div>
             </div>
             <div class="confirm-actions">
-                <button type="button" class="confirm-btn confirm-cancel" id="dr-view-close">Close</button>
+                <button type="button" class="confirm-btn confirm-ok" id="dr-view-approve" hidden>Approve Deletion</button>
+                <button type="button" class="confirm-btn confirm-cancel" id="dr-view-close">Cancel</button>
             </div>
         </div>
     </div>
@@ -890,7 +1060,7 @@ function reqInitial($label) {
 
     <!-- APPROVE DELETE CONFIRM MODAL -->
     <div class="confirm-overlay" id="approve-dr-modal" aria-hidden="true">
-        <div class="confirm-card" role="dialog" aria-modal="true">
+        <div class="confirm-card superadmin-delete-card" role="dialog" aria-modal="true">
             <div class="confirm-icon">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
@@ -900,12 +1070,13 @@ function reqInitial($label) {
             <h3 class="confirm-title">Approve Deletion Request</h3>
             <p class="confirm-text">Approving will permanently delete <strong id="dr-approve-name"></strong> (requested by <span id="dr-approve-user"></span>). This action cannot be undone.</p>
             <div class="dr-reason-note" id="dr-approve-reason" style="display:none;"><span class="dr-reason-label">Requested reason</span><span id="dr-approve-reason-text" class="dr-reason-text"></span></div>
+            <?php $reasonInputId = 'approve-deletion-reason'; $reasonFormId = 'dr-approve-form'; include __DIR__ . '/../shared/superadmin_deletion_reason_field.php'; ?>
             <div class="confirm-actions">
                 <button type="button" class="confirm-btn confirm-cancel" id="dr-approve-cancel">Cancel</button>
                 <form method="POST" action="DeleteRequest.php" id="dr-approve-form" style="display:inline;">
                     <input type="hidden" name="request_id" id="dr-approve-target" value="">
                     <input type="hidden" name="action" value="approve">
-                    <button type="button" class="confirm-btn confirm-ok" onclick="requirePassword('dr-approve-form')">Approve Deletion</button>
+                    <button type="button" class="confirm-btn confirm-ok" onclick="confirmSuperAdminDeletion('dr-approve-form', true)">Approve Deletion</button>
                 </form>
             </div>
         </div>
@@ -924,6 +1095,7 @@ function reqInitial($label) {
             <h3 class="confirm-title">Reject Deletion Request</h3>
             <p class="confirm-text">Rejecting will keep <strong id="dr-reject-name"></strong> (requested by <span id="dr-reject-user"></span>) and no deletion will be performed.</p>
             <div class="dr-reason-note" id="dr-reject-reason" style="display:none;"><span class="dr-reason-label">Requested reason</span><span id="dr-reject-reason-text" class="dr-reason-text"></span></div>
+            <a id="dr-reject-proof" class="dr-proof-link" href="#" target="_blank" rel="noopener noreferrer" hidden>View attached proof</a>
             <div class="confirm-actions">
                 <button type="button" class="confirm-btn confirm-cancel" id="dr-reject-cancel">Cancel</button>
                 <form method="POST" action="DeleteRequest.php" id="dr-reject-form" style="display:inline;">
@@ -936,8 +1108,10 @@ function reqInitial($label) {
     </div>
 
     <script src="../../javascript/shared/notifications.js?v=1.2"></script>
-    <script src="../../javascript/SuperAdmin/DeleteRequest.js?v=1.7"></script>
+    <script src="../../javascript/SuperAdmin/DeleteRequest.js?v=1.12"></script>
     <script src="../../javascript/shared_row_menu.js?v=1.0"></script>
     <script src="../../javascript/shared_password_confirm.js?v=4"></script>
+    <script src="../../javascript/shared/deletion_reason.js?v=1.0"></script>
+    <script src="../../javascript/shared/superadmin_deletion_reason.js?v=1"></script>
 </body>
 </html>

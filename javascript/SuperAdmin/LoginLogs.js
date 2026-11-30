@@ -54,9 +54,10 @@ document.addEventListener('DOMContentLoaded', function(){
     });
   }
 
-  // Status filter select + search (username / user ID / IP) + date range + pagination
+  // Type, role, status, search, date range, and pagination
   (function initLogFilters(){
     var typeSel = document.getElementById('login-type-filter');
+    var roleSel = document.getElementById('login-role-filter');
     var filterSel = document.getElementById('login-filter');
     var rows = document.querySelectorAll('.logs-table tbody tr[data-status]');
     var emptyRow = document.getElementById('no-filter-match');
@@ -67,7 +68,13 @@ document.addEventListener('DOMContentLoaded', function(){
     var paginationEl = document.getElementById('logs-pagination');
     if (!filterSel) return;
 
+    var exportButton = document.querySelector('.btn-export');
+    if (exportButton) exportButton.addEventListener('click', function(){
+      window.UiAttendTableExport(document.querySelector('.logs-table'), getFilteredRows(), 'superadmin-login-logs');
+    });
+
     var activeType = typeSel ? typeSel.value : 'All';
+    var activeRole = roleSel ? roleSel.value : 'All';
     var activeStatus = filterSel.value;
     var query = '';
     var dateFrom = '';
@@ -79,7 +86,6 @@ document.addEventListener('DOMContentLoaded', function(){
       var params = new URLSearchParams(window.location.search);
       var urlStatus = params.get('status');
       var urlType = params.get('type');
-      var urlQuery = params.get('q');
       if (urlStatus) {
         filterSel.value = urlStatus;
         activeStatus = filterSel.value;
@@ -88,10 +94,6 @@ document.addEventListener('DOMContentLoaded', function(){
         typeSel.value = urlType;
         activeType = typeSel.value;
       }
-      if (urlQuery && searchInput) {
-        searchInput.value = urlQuery;
-        query = urlQuery;
-      }
     } catch (e) {}
 
     function getFilteredRows() {
@@ -99,17 +101,19 @@ document.addEventListener('DOMContentLoaded', function(){
       var matched = [];
       for (var i = 0; i < rows.length; i++) {
         var rowType = rows[i].getAttribute('data-type') || 'Login';
+        var rowRole = rows[i].getAttribute('data-role') || '';
         var rowStatus = rows[i].getAttribute('data-status');
         var rowUser = (rows[i].getAttribute('data-user') || '').toLowerCase();
         var rowUserId = (rows[i].getAttribute('data-user-id') || '').toLowerCase();
         var rowIp = (rows[i].getAttribute('data-ip') || '').toLowerCase();
         var rowDate = rows[i].getAttribute('data-date') || '';
         var matchType = (activeType === 'All') ? true : (rowType === activeType);
+        var matchRole = (activeRole === 'All') || (rowRole === activeRole);
         var matchStatus = (activeStatus === 'All') ? true : (rowStatus === activeStatus);
         var matchQuery = (q === '') || (rowUser.indexOf(q) !== -1) || (rowUserId.indexOf(q) !== -1) || (rowIp.indexOf(q) !== -1);
         var matchFrom = (dateFrom === '') || (rowDate >= dateFrom);
         var matchTo = (dateTo === '') || (rowDate <= dateTo);
-        if (matchType && matchStatus && matchQuery && matchFrom && matchTo) matched.push(rows[i]);
+        if (matchType && matchRole && matchStatus && matchQuery && matchFrom && matchTo) matched.push(rows[i]);
       }
       return matched;
     }
@@ -168,6 +172,14 @@ document.addEventListener('DOMContentLoaded', function(){
       currentPage = 1;
       applyFilters();
     });
+
+    if (roleSel) {
+      roleSel.addEventListener('change', function(){
+        activeRole = this.value;
+        currentPage = 1;
+        applyFilters();
+      });
+    }
 
     if (typeSel) {
       typeSel.addEventListener('change', function(){

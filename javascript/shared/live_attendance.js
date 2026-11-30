@@ -3,7 +3,6 @@
   var eventSelect = document.getElementById('live-event-id');
   var schoolInput = document.getElementById('live-school-id');
   var form = document.getElementById('live-manual-form');
-  var rfidInput = document.getElementById('live-rfid-scan');
   var preview = document.getElementById('live-preview');
   var errorBox = document.getElementById('live-form-error');
   var okBox = document.getElementById('live-form-ok');
@@ -12,8 +11,8 @@
   var sessionRecent = [];
   var errors = {
     auth: 'Please sign in again to record attendance.',
-    required: 'Enter a school ID.',
-    not_found: 'No student was found for that school ID or RFID.',
+    required: 'Enter a student ID.',
+    not_found: 'No student was found for that ID.',
     not_student: 'Only student accounts can be recorded.',
     not_approved: 'This account is not approved for attendance.',
     blocked: 'This account is blocked and cannot be recorded.',
@@ -210,7 +209,6 @@
         return;
       }
       document.getElementById('preview-name').textContent = result.student.full_name || '—';
-      document.getElementById('preview-rfid').textContent = result.student.rfid_uid || '—';
       document.getElementById('preview-college').textContent = result.student.college || '—';
       document.getElementById('preview-program').textContent = result.student.program || '—';
       if (preview) preview.hidden = false;
@@ -236,23 +234,24 @@
       var code = schoolInput ? String(schoolInput.value || '').trim() : '';
       recordCode(code, 'Attendance recorded and saved to Attendance Records.').then(function (ok) {
         if (!ok) return;
-        if (schoolInput) schoolInput.value = '';
+        if (schoolInput) {
+          schoolInput.value = '';
+          schoolInput.focus();
+        }
         if (preview) preview.hidden = true;
-        if (rfidInput) rfidInput.focus();
       });
     });
   }
 
-  if (rfidInput) {
-    rfidInput.addEventListener('keydown', function (event) {
-      if (event.key !== 'Enter') return;
-      event.preventDefault();
-      var code = String(rfidInput.value || '').trim();
-      rfidInput.value = '';
-      recordCode(code, 'RFID scan recorded.');
-    });
+  function idPanelIsOpen() {
+    var modal = document.getElementById('live-scan-modal');
+    if (!modal) return true;
+    return modal.classList.contains('open');
+  }
+
+  if (schoolInput && idPanelIsOpen()) {
     window.setTimeout(function () {
-      rfidInput.focus();
+      schoolInput.focus();
     }, 80);
   }
 

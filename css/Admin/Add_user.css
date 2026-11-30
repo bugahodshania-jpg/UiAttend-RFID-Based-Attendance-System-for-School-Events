@@ -82,6 +82,10 @@
   gap: 18px;
 }
 
+.temporary-password-row[hidden] {
+  display: none;
+}
+
 .role-full {
   width: 100%;
   max-width: calc((100% - 18px) / 2);

@@ -90,6 +90,11 @@ document.addEventListener('DOMContentLoaded', function(){
     var paginationEl = document.getElementById('requests-pagination');
     if (!filterSel) return;
 
+    var exportButton = document.querySelector('.btn-export');
+    if (exportButton) exportButton.addEventListener('click', function(){
+      window.UiAttendTableExport(document.querySelector('.logs-table'), getFilteredRows(), 'my-deletion-requests');
+    });
+
     var activeStatus = filterSel.value;
     var query = '';
     var currentPage = 1;

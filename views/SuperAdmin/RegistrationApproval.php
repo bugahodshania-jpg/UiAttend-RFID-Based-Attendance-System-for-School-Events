@@ -22,6 +22,7 @@ $pendingDelete = 0;
 $pendingConcerns = 0;
 
 require_once __DIR__ . '/../../server/db.php';
+require_once __DIR__ . '/../../server/superadmin_deletion.php';
 
 /* Handle approve / reject actions (PRG pattern) */
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && $connect) {
@@ -62,7 +63,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $connect) {
         }
         $tName = '';
         $tUsername = '';
-        $st = mysqli_prepare($connect, "SELECT username, first_name, last_name FROM users WHERE id = ? LIMIT 1");
+        $tEmail    = '';
+        $st = mysqli_prepare($connect, "SELECT username, first_name, last_name, email FROM users WHERE id = ? LIMIT 1");
         if ($st) {
             mysqli_stmt_bind_param($st, 'i', $targetId);
             mysqli_stmt_execute($st);
@@ -70,20 +72,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $connect) {
             if ($rr && $tr = mysqli_fetch_assoc($rr)) {
                 $tUsername = $tr['username'] ?? '';
                 $tName = trim(($tr['first_name'] ?? '') . ' ' . ($tr['last_name'] ?? ''));
+                $tEmail = $tr['email'] ?? '';
             }
             mysqli_stmt_close($st);
         }
         $actorName = $_SESSION['auth_username'] ?? '';
         $actorRole = $_SESSION['auth_role'] ?? 'SuperAdmin';
         logActivity($connect, $userId, $actorName, $actorRole, 'Registration', ucfirst(strtolower($newStatus)) . ' registration for ' . ($tName !== '' ? $tName : '@' . $tUsername), $okAct ? 'Success' : 'Failed');
+        /* Email the approved student that the account is ready, and record it in the System Logs for whoever approved it. */
+        if ($okAct && $newStatus === 'Approved' && $tEmail !== '') {
+            notifyRegistrationApproved($connect, $tEmail, $tName, $tUsername, $userId, $actorName, $actorRole);
+        }
         header('Location: RegistrationApproval.php?done=' . strtolower($newStatus));
         exit();
     }
 
-    if ($action === 'delete' && $targetId > 0 && (int)$targetId !== $userId) {
+    if ($action === 'delete') {
+        $deleteReason = trim((string)($_POST['reason'] ?? ''));
+        if (superAdminDeletionReasonError($deleteReason) !== null) {
+            header('Location: RegistrationApproval.php?deleted=reason');
+            exit();
+        }
         $dName = '';
         $dUsername = '';
-        $ds = mysqli_prepare($connect, "SELECT username, first_name, last_name FROM users WHERE id = ? LIMIT 1");
+        $targetCanDelete = false;
+        $ds = $targetId > 0 && $targetId !== $userId
+            ? mysqli_prepare($connect, "SELECT username, first_name, last_name, role, approval_status FROM users WHERE id = ? LIMIT 1")
+            : false;
         if ($ds) {
             mysqli_stmt_bind_param($ds, 'i', $targetId);
             mysqli_stmt_execute($ds);
@@ -91,24 +106,39 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $connect) {
             if ($dl && $dt = mysqli_fetch_assoc($dl)) {
                 $dUsername = $dt['username'] ?? '';
                 $dName = trim(($dt['first_name'] ?? '') . ' ' . ($dt['last_name'] ?? ''));
+                $targetCanDelete = ($dt['role'] ?? '') !== 'SuperAdmin' && ($dt['approval_status'] ?? '') === 'Pending';
             }
             mysqli_stmt_close($ds);
         }
-        $stmt = mysqli_prepare($connect, "DELETE FROM users WHERE id = ? AND id <> ?");
-        mysqli_stmt_bind_param($stmt, 'ii', $targetId, $userId);
-        mysqli_stmt_execute($stmt);
-        mysqli_stmt_close($stmt);
-        $forTbls = ['user_sessions', 'user_security_questions', 'user_addresses'];
-        foreach ($forTbls as $tbl) {
-            $stmt = mysqli_prepare($connect, "DELETE FROM $tbl WHERE user_id = ?");
-            mysqli_stmt_bind_param($stmt, 'i', $targetId);
-            mysqli_stmt_execute($stmt);
-            mysqli_stmt_close($stmt);
+        $deleted = false;
+        $deleteResult = 'invalid';
+        if ($targetCanDelete) {
+            $deleteResult = 'error';
+        }
+        if ($targetCanDelete && ensureSuperAdminDeletionTable($connect) && mysqli_begin_transaction($connect)) {
+            $stmt = mysqli_prepare($connect, "DELETE FROM users WHERE id = ? AND id <> ? AND role <> 'SuperAdmin' AND approval_status = 'Pending'");
+            if ($stmt) {
+                mysqli_stmt_bind_param($stmt, 'ii', $targetId, $userId);
+                $executed = mysqli_stmt_execute($stmt);
+                $deleted = $executed && mysqli_stmt_affected_rows($stmt) === 1;
+                $deleteResult = $deleted ? 'success' : (mysqli_stmt_errno($stmt) === 1451 ? 'linked' : 'error');
+                mysqli_stmt_close($stmt);
+                if ($deleted) {
+                    $deleted = recordSuperAdminDeletion($connect, $userId, (string)($_SESSION['auth_username'] ?? ''), 'pending_registration', $targetId, $dName !== '' ? $dName : '@' . $dUsername, $deleteReason)
+                        && mysqli_commit($connect);
+                    if (!$deleted) $deleteResult = 'error';
+                }
+            } else {
+                $deleteResult = 'error';
+            }
+            if (!$deleted) mysqli_rollback($connect);
         }
         $actorName = $_SESSION['auth_username'] ?? '';
         $actorRole = $_SESSION['auth_role'] ?? 'SuperAdmin';
-        logActivity($connect, $userId, $actorName, $actorRole, 'Account', 'Deleted registration account ' . ($dName !== '' ? $dName : '@' . $dUsername), 'Success');
-        header('Location: RegistrationApproval.php?deleted=success');
+        $deleteDescription = ($deleted ? 'Deleted' : 'Failed to delete') . ' registration account ' . ($dName !== '' ? $dName : '@' . $dUsername);
+        if ($deleted) $deleteDescription = superAdminDeletionLogDescription($deleteDescription, $deleteReason);
+        logActivity($connect, $userId, $actorName, $actorRole, 'Account', $deleteDescription, $deleted ? 'Success' : 'Failed');
+        header('Location: RegistrationApproval.php?deleted=' . $deleteResult);
         exit();
     }
 
@@ -153,6 +183,7 @@ if ($connect) {
         FROM users u
         LEFT JOIN user_addresses ua ON ua.user_id = u.id
         WHERE u.approval_status = 'Pending'
+          AND u.role IN ('User','Student')
         ORDER BY u.created_at DESC");
     if ($res) {
         while ($row = mysqli_fetch_assoc($res)) {
@@ -161,10 +192,11 @@ if ($connect) {
     }
     $users = mergeRejectedIntoApprovalList($connect, $users, false);
     $users = array_values(array_filter($users, function ($u) {
-        return ($u['approval_status'] ?? '') !== 'Approved';
+        return ($u['approval_status'] ?? '') !== 'Approved'
+            && in_array(($u['role'] ?? ''), ['User', 'Student'], true);
     }));
 
-    $qA = mysqli_query($connect, "SELECT COUNT(*) AS c FROM users WHERE approval_status = 'Approved' OR approval_status IS NULL OR approval_status = ''");
+    $qA = mysqli_query($connect, "SELECT COUNT(*) AS c FROM users WHERE role IN ('User','Student') AND (approval_status = 'Approved' OR approval_status IS NULL OR approval_status = '')");
     if ($qA && $aRow = mysqli_fetch_assoc($qA)) {
         $approvedCount = (int)$aRow['c'];
     }
@@ -243,9 +275,10 @@ function applicantViewDataAttrs($u) {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Registration Approval | UiAttend</title>
+    <title>Pending Registration | UiAttend</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../../css/SuperAdmin/RegistrationApproval.css?v=4.0">
+    <link rel="stylesheet" href="../../css/shared/superadmin_deletion_reason.css?v=1">
     <link rel="stylesheet" href="../../css/shared/row-menu.css?v=1.0">
     <link rel="stylesheet" href="../../css/shared/notifications.css?v=1.2">
 </head>
@@ -288,9 +321,9 @@ function applicantViewDataAttrs($u) {
             </a>
             <a href="RegistrationApproval.php" class="side-item active">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="9" cy="7" r="4"></circle>
-                    <polyline points="16 11 18 13 22 9"></polyline>
+                    <path d="m2 10 10-5 10 5-10 5-10-5z"></path>
+                    <path d="M6 12.5V17c0 2 12 2 12 0v-4.5"></path>
+                    <path d="M22 10v6"></path>
                 </svg>
                 Pending Registration
                 <?php if ($counts['Pending'] > 0): ?><span class="side-badge"><?php echo $counts['Pending']; ?></span><?php endif; ?>
@@ -306,7 +339,7 @@ function applicantViewDataAttrs($u) {
 
             <?php include __DIR__ . '/../shared/attendance_nav.php'; ?>
 
-            <span class="sidebar-label sidebar-label-group">System</span>
+            <span class="sidebar-label sidebar-label-group">Logs</span>
             <a href="LoginLogs.php" class="side-item">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
@@ -321,6 +354,7 @@ function applicantViewDataAttrs($u) {
                 </svg>
                 Activity Logs
             </a>
+            <?php include __DIR__ . '/../shared/system_logs_nav.php'; ?>
         </nav>
 
         <div class="sidebar-footer">
@@ -386,7 +420,7 @@ function applicantViewDataAttrs($u) {
                 <button class="menu-toggle" id="menu-toggle" aria-label="Toggle menu">
                     <span></span><span></span><span></span>
                 </button>
-                <h3 class="topbar-title">Registration Approval</h3>
+                <h3 class="topbar-title">Pending Registration</h3>
             </div>
             <div class="topbar-right">
                 <?php include __DIR__ . '/_notification_bell.php'; ?>
@@ -410,10 +444,10 @@ function applicantViewDataAttrs($u) {
                 <div class="welcome-left">
                     <span class="welcome-badge">MANAGEMENT</span>
                     <h2 class="welcome-heading">
-                        Registration <span class="gradient-text">Approvals</span>
+                        Student <span class="gradient-text">Pending Registration</span>
                     </h2>
                     <p class="welcome-subtitle">
-                        Review new sign-up requests. Approved accounts can sign in immediately.
+                        Review pending student registrations and approve or reject each request.
                     </p>
                 </div>
             </section>
@@ -431,10 +465,16 @@ function applicantViewDataAttrs($u) {
                 </div>
             <?php endif; ?>
 
-            <?php if (isset($_GET['deleted']) && $_GET['deleted'] === 'success'): ?>
-                <div class="flash-notice flash-rejected">
+            <?php if (isset($_GET['deleted']) && in_array($_GET['deleted'], ['success', 'linked', 'invalid', 'reason', 'error'], true)): ?>
+                <div class="flash-notice<?php echo $_GET['deleted'] === 'success' ? '' : ' flash-rejected'; ?>">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"></path></svg>
-                    Account deleted successfully.
+                    <?php
+                        if ($_GET['deleted'] === 'success') echo 'Account deleted successfully.';
+                        elseif ($_GET['deleted'] === 'linked') echo 'Account was not deleted because it has linked records.';
+                        elseif ($_GET['deleted'] === 'invalid') echo 'Account was not deleted because it is unavailable or protected.';
+                        elseif ($_GET['deleted'] === 'reason') echo 'Explain the deletion reason in at least 20 characters and three words.';
+                        else echo 'Account could not be deleted. Please try again.';
+                    ?>
                 </div>
             <?php endif; ?>
 
@@ -456,15 +496,14 @@ function applicantViewDataAttrs($u) {
                 <div class="stat-card">
                     <div class="stat-icon icon-blue">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                            <circle cx="9" cy="7" r="4"></circle>
-                            <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-                            <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+                            <path d="m2 10 10-5 10 5-10 5-10-5z"></path>
+                            <path d="M6 12.5V17c0 2 12 2 12 0v-4.5"></path>
+                            <path d="M22 10v6"></path>
                         </svg>
                     </div>
                     <div class="stat-info">
                         <span class="stat-value"><?php echo $counts['all']; ?></span>
-                        <span class="stat-label">Total Accounts</span>
+                        <span class="stat-label">Total Student Registered</span>
                     </div>
                 </div>
                 <div class="stat-card">
@@ -511,8 +550,8 @@ function applicantViewDataAttrs($u) {
                 <div class="dash-card span-12">
                     <div class="dash-card-head">
                         <div>
-                            <h3>Pending Registrations</h3>
-                            <p>All registration requests across every role.</p>
+                            <h3>Pending Student Registrations</h3>
+                            <p>Student registration requests awaiting approval.</p>
                         </div>
                     </div>
 
@@ -527,7 +566,7 @@ function applicantViewDataAttrs($u) {
                         </div>
                         <div class="user-search">
                             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                            <input type="text" id="user-id-search" placeholder="Search User ID" autocomplete="off">
+                            <input type="search" readonly onpointerdown="this.readOnly=false" onkeydown="this.readOnly=false" id="user-id-search" placeholder="Search User ID" autocomplete="off" spellcheck="false" autocapitalize="off">
                         </div>
                     </div>
 
@@ -762,18 +801,19 @@ function applicantViewDataAttrs($u) {
 
     <!-- DELETE CONFIRM MODAL -->
     <div class="confirm-overlay" id="delete-modal" aria-hidden="true">
-        <div class="confirm-card" role="dialog" aria-modal="true">
+        <div class="confirm-card superadmin-delete-card" role="dialog" aria-modal="true">
             <div class="confirm-icon reject-icon">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"></path></svg>
             </div>
             <h3 class="confirm-title">Delete Account</h3>
             <p class="confirm-text">Are you sure you want to permanently delete <strong id="delete-name"></strong> (<span id="delete-user"></span>)? This action cannot be undone.</p>
+            <?php $reasonInputId = 'delete-registration-reason'; $reasonFormId = 'delete-form'; include __DIR__ . '/../shared/superadmin_deletion_reason_field.php'; ?>
             <div class="confirm-actions">
                 <button type="button" class="confirm-btn confirm-cancel" id="delete-cancel">Cancel</button>
                 <form method="POST" action="RegistrationApproval.php" id="delete-form" style="display:inline;">
                     <input type="hidden" name="target_id" id="delete-target" value="">
                     <input type="hidden" name="action" value="delete">
-                    <button type="button" class="confirm-btn confirm-reject" onclick="requirePassword('delete-form')">Delete</button>
+                    <button type="button" class="confirm-btn confirm-reject" onclick="confirmSuperAdminDeletion('delete-form', true)">Delete</button>
                 </form>
             </div>
         </div>
@@ -799,8 +839,10 @@ function applicantViewDataAttrs($u) {
     </div>
 
     <script src="../../javascript/shared/notifications.js?v=1.2"></script>
-    <script src="../../javascript/SuperAdmin/RegistrationApproval.js?v=2.5"></script>
+    <script src="../../javascript/SuperAdmin/RegistrationApproval.js?v=2.6"></script>
     <script src="../../javascript/shared_row_menu.js?v=1.0"></script>
     <script src="../../javascript/shared_password_confirm.js?v=4"></script>
+    <script src="../../javascript/shared/deletion_reason.js?v=1.0"></script>
+    <script src="../../javascript/shared/superadmin_deletion_reason.js?v=1"></script>
 </body>
 </html>

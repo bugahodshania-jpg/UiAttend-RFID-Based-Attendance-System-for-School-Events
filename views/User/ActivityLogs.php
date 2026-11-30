@@ -50,10 +50,10 @@ if ($connect) {
     }
 
     $countSql = "SELECT
-                    (SELECT COUNT(*) FROM activity_logs WHERE user_id = ?) AS total,
-                    (SELECT COUNT(*) FROM activity_logs WHERE user_id = ? AND activity_status = 'Success') AS success,
-                    (SELECT COUNT(*) FROM activity_logs WHERE user_id = ? AND activity_status = 'Failed') AS failed,
-                    (SELECT COUNT(*) FROM activity_logs WHERE user_id = ? AND activity_time >= NOW() - INTERVAL 7 DAY) AS week";
+                    (SELECT COUNT(*) FROM activity_logs WHERE user_id = ? AND activity_type <> 'System') AS total,
+                    (SELECT COUNT(*) FROM activity_logs WHERE user_id = ? AND activity_type <> 'System' AND activity_status = 'Success') AS success,
+                    (SELECT COUNT(*) FROM activity_logs WHERE user_id = ? AND activity_type <> 'System' AND activity_status = 'Failed') AS failed,
+                    (SELECT COUNT(*) FROM activity_logs WHERE user_id = ? AND activity_type <> 'System' AND activity_time >= NOW() - INTERVAL 7 DAY) AS week";
     $q = mysqli_prepare($connect, $countSql);
     if ($q) {
         mysqli_stmt_bind_param($q, 'iiii', $userId, $userId, $userId, $userId);
@@ -69,7 +69,7 @@ if ($connect) {
     }
 
     $stmtActs = mysqli_prepare($connect, "SELECT id, user_id, username, role, activity_type, description, activity_status, activity_time, ip_address
-                                          FROM activity_logs WHERE user_id = ?
+                                          FROM activity_logs WHERE user_id = ? AND activity_type <> 'System'
                                           ORDER BY activity_time DESC, id DESC
                                           LIMIT 300");
     if ($stmtActs) {

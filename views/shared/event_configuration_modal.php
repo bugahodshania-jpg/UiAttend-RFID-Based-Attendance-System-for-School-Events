@@ -2,7 +2,7 @@
 $selectedSession = eventConfigOld('session', '');
 $selectedType = eventConfigOld('attendance_type', '');
 $selectedStatus = eventConfigOld('status', $eventFormMode === 'edit' ? '' : $defaultEventStatus);
-$toastCopy = !empty($adminScope) ? [
+$toastCopy = $isEventAdmin ? [
     'added' => ['Sent for approval', 'The schedule stays pending until a Super Admin approves it.'],
     'updated' => ['Sent for approval', 'The updated schedule stays pending until a Super Admin approves it.'],
     'requested' => ['Deletion requested', 'The schedule stays in place until a Super Admin approves the request.'],
@@ -11,6 +11,7 @@ $toastCopy = !empty($adminScope) ? [
     'added' => ['Schedule added', 'The event schedule was saved successfully.'],
     'updated' => ['Schedule updated', 'The event schedule was updated successfully.'],
     'deleted' => ['Schedule deleted', 'The event schedule was removed successfully.'],
+    'approved' => ['Request approved', 'The event now appears in Event Configuration.'],
 ];
 $isEditForm = $eventFormMode === 'edit';
 ?>
@@ -45,10 +46,12 @@ $isEditForm = $eventFormMode === 'edit';
 <div class="confirm-overlay<?php echo !empty($eventFormOpen) ? ' open' : ''; ?>" id="add-schedule-modal" aria-hidden="<?php echo !empty($eventFormOpen) ? 'false' : 'true'; ?>">
     <div class="confirm-card schedule-card" role="dialog" aria-modal="true" aria-labelledby="add-schedule-title">
         <div class="schedule-modal-head">
-            <h3 id="add-schedule-title"><?php echo $isEditForm ? 'Edit Schedule' : 'Add Schedule'; ?></h3>
-            <p id="add-schedule-copy"><?php echo $isEditForm ? 'Update the event window used for attendance check-in.' : 'Define the event window used for attendance check-in.'; ?></p>
+            <h3 id="add-schedule-title"><?php echo $isEventAdmin ? ($isEditForm ? 'Revise event request' : 'Request event') : ($isEditForm ? 'Edit Schedule' : 'Add Schedule'); ?></h3>
+            <p id="add-schedule-copy"><?php echo $isEventAdmin
+                ? ($isEditForm ? 'Your revised request will return to pending review.' : 'This event request will wait for Super Admin approval.')
+                : ($isEditForm ? 'Update the event window used for attendance check-in.' : 'Define the event window used for attendance check-in.'); ?></p>
         </div>
-        <form method="POST" action="Event_configuration.php" id="add-schedule-form" data-mode="<?php echo htmlspecialchars($eventFormMode); ?>" data-default-status="<?php echo !empty($adminScope) ? 'Pending' : htmlspecialchars($defaultEventStatus); ?>" data-org-admin="<?php echo !empty($adminScope) ? '1' : '0'; ?>" data-current-user-id="<?php echo htmlspecialchars($configuredByUserId); ?>" novalidate>
+        <form method="POST" action="Event_configuration.php" id="add-schedule-form" data-mode="<?php echo htmlspecialchars($eventFormMode); ?>" data-default-status="<?php echo $isEventAdmin ? 'Pending' : htmlspecialchars($defaultEventStatus); ?>" data-org-admin="<?php echo $isEventAdmin ? '1' : '0'; ?>" data-current-user-id="<?php echo htmlspecialchars($configuredByUserId); ?>" novalidate>
             <input type="hidden" name="action" id="schedule-form-action" value="<?php echo $isEditForm ? 'update_schedule' : 'add_schedule'; ?>">
             <input type="hidden" name="event_id" id="schedule-event-id" value="<?php echo (int)$eventFormId; ?>">
             <div class="schedule-form-error" id="schedule-form-error"<?php echo $eventFormError === '' || empty($eventFormOpen) ? ' hidden' : ''; ?>><?php echo !empty($eventFormOpen) ? htmlspecialchars($eventFormError) : ''; ?></div>
@@ -59,12 +62,16 @@ $isEditForm = $eventFormMode === 'edit';
                 </div>
                 <div class="schedule-field span-2">
                     <label for="organization_name">Name of Organization who implement the events</label>
-                    <select id="organization_name" name="organization_name" required<?php echo !empty($adminScope['organization_name']) ? ' data-locked="' . htmlspecialchars($adminScope['organization_name']) . '"' : ''; ?>>
+                    <?php if (($authRole ?? '') === 'Admin'): ?>
+                    <input type="text" id="organization_name" name="organization_name" value="<?php echo htmlspecialchars($adminScope['organization_name'] ?? ''); ?>" data-locked="<?php echo htmlspecialchars($adminScope['organization_name'] ?? ''); ?>" placeholder="No organization assigned" readonly required>
+                    <?php else: ?>
+                    <select id="organization_name" name="organization_name" required>
                         <option value=""<?php echo eventConfigOld('organization_name') === '' ? ' selected' : ''; ?>><?php echo $registeredOrganizations ? 'Select organization' : 'No registered organization yet'; ?></option>
                         <?php foreach ($registeredOrganizations as $registeredName): ?>
                             <option value="<?php echo htmlspecialchars($registeredName); ?>"<?php echo strcasecmp(eventConfigOld('organization_name'), $registeredName) === 0 ? ' selected' : ''; ?>><?php echo htmlspecialchars($registeredName); ?></option>
                         <?php endforeach; ?>
                     </select>
+                    <?php endif; ?>
                 </div>
                 <div class="schedule-field">
                     <label for="event_date">Date of event</label>
@@ -105,7 +112,7 @@ $isEditForm = $eventFormMode === 'edit';
                 </div>
                 <div class="schedule-field">
                     <label for="status">Status</label>
-                    <?php if (!empty($adminScope)): ?>
+                    <?php if ($isEventAdmin): ?>
                         <input type="text" id="status-note" value="Pending — waits for Super Admin" readonly>
                         <input type="hidden" name="status" value="Pending">
                     <?php else: ?>
@@ -118,7 +125,7 @@ $isEditForm = $eventFormMode === 'edit';
             </div>
             <div class="confirm-actions">
                 <button type="button" class="confirm-btn confirm-cancel" id="cancel-schedule-modal">Cancel</button>
-                <button type="submit" class="confirm-btn confirm-ok" id="schedule-submit-btn"><?php echo $isEditForm ? 'Save Changes' : 'Save Schedule'; ?></button>
+                <button type="submit" class="confirm-btn confirm-ok" id="schedule-submit-btn"><?php echo $isEventAdmin ? 'Send for approval' : ($isEditForm ? 'Save Changes' : 'Save Schedule'); ?></button>
             </div>
         </form>
     </div>
@@ -196,23 +203,30 @@ $isEditForm = $eventFormMode === 'edit';
 </div>
 
 <div class="confirm-overlay" id="delete-schedule-modal" aria-hidden="true">
-    <div class="confirm-card delete-card" role="dialog" aria-modal="true" aria-labelledby="delete-schedule-title">
+    <div class="confirm-card delete-card superadmin-delete-card" role="dialog" aria-modal="true" aria-labelledby="delete-schedule-title">
         <div class="confirm-icon reject-icon">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"></path></svg>
         </div>
-        <h3 class="confirm-title" id="delete-schedule-title"><?php echo !empty($adminScope) ? 'Request deletion' : 'Delete Schedule'; ?></h3>
-        <p class="confirm-text"><?php echo !empty($adminScope) ? 'Send a request for the Super Admin to delete' : 'Are you sure you want to delete'; ?> <strong id="delete-event-name"></strong> on <span id="delete-event-date"></span> (<span id="delete-event-meta"></span>)?<?php echo !empty($adminScope) ? ' The schedule stays until they approve it.' : ' This action cannot be undone.'; ?></p>
-        <form method="POST" action="Event_configuration.php" id="delete-schedule-form">
-            <input type="hidden" name="action" value="<?php echo !empty($adminScope) ? 'request_delete_schedule' : 'delete_schedule'; ?>">
+        <h3 class="confirm-title" id="delete-schedule-title"><?php echo $isEventAdmin ? 'Request deletion' : 'Delete Schedule'; ?></h3>
+        <p class="confirm-text"><?php echo $isEventAdmin ? 'Send a request for the Super Admin to delete' : 'Are you sure you want to delete'; ?> <strong id="delete-event-name"></strong> on <span id="delete-event-date"></span> (<span id="delete-event-meta"></span>)?<?php echo $isEventAdmin ? ' The schedule stays until they approve it.' : ' This action cannot be undone.'; ?></p>
+        <form method="POST" action="Event_configuration.php" id="delete-schedule-form" enctype="multipart/form-data">
+            <input type="hidden" name="action" value="<?php echo $isEventAdmin ? 'request_delete_schedule' : 'delete_schedule'; ?>">
             <input type="hidden" name="event_id" id="delete-event-id" value="">
-            <?php if (!empty($adminScope)): ?>
-                <label class="schedule-field" for="delete-event-reason">Reason
-                    <input type="text" id="delete-event-reason" name="reason" maxlength="500" placeholder="Why should this schedule be removed?">
-                </label>
+            <?php if ($isEventAdmin): ?>
+                <div class="deletion-reason-field">
+                    <label class="schedule-field" for="delete-event-reason">Reason
+                        <input type="text" id="delete-event-reason" name="reason" data-deletion-reason minlength="20" maxlength="255" placeholder="Why should this schedule be removed?" required aria-describedby="delete-event-reason-guidance delete-event-reason-error">
+                    </label>
+                    <div class="deletion-reason-guidance"><span id="delete-event-reason-guidance">At least 20 characters and 3 words.</span><span class="deletion-reason-count">0 / 255</span></div>
+                    <p class="deletion-reason-error" id="delete-event-reason-error" role="alert" hidden></p>
+                </div>
+                <?php $proofInputId = 'delete-event-proof'; $proofFormId = ''; include __DIR__ . '/deletion_proof_field.php'; ?>
+            <?php else: ?>
+                <?php $reasonInputId = 'delete-schedule-reason'; $reasonFormId = ''; include __DIR__ . '/superadmin_deletion_reason_field.php'; ?>
             <?php endif; ?>
             <div class="confirm-actions">
                 <button type="button" class="confirm-btn confirm-cancel" id="cancel-delete-schedule">Cancel</button>
-                <button type="submit" class="confirm-btn confirm-reject"><?php echo !empty($adminScope) ? 'Send request' : 'Delete'; ?></button>
+                <button type="submit" class="confirm-btn confirm-reject"><?php echo $isEventAdmin ? 'Send request' : 'Delete'; ?></button>
             </div>
         </form>
     </div>

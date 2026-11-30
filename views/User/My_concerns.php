@@ -243,7 +243,7 @@ if ($concernJson === false) {
                         <label class="my-att-field my-att-search-field" for="my-concern-search">
                             <div class="my-att-search-wrap">
                                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                                <input type="search" id="my-concern-search" placeholder="Search events" autocomplete="off" aria-label="Search events">
+                                <input type="search" readonly onpointerdown="this.readOnly=false" onkeydown="this.readOnly=false" id="my-concern-search" placeholder="Search events" autocomplete="off" spellcheck="false" autocapitalize="off" aria-label="Search events">
                             </div>
                         </label>
                     </div>
@@ -385,6 +385,7 @@ if ($concernJson === false) {
 </div>
 <textarea id="my-concerns-data" hidden readonly style="display:none"><?php echo htmlspecialchars($concernJson, ENT_QUOTES, 'UTF-8'); ?></textarea>
 
+    <script src="../../javascript/shared/search_autofill_guard.js?v=1.2" defer></script>
     <script src="../../javascript/User/UserDashboard.js"></script>
     <script src="../../javascript/User/My_concerns.js?v=1.0"></script>
     <script>

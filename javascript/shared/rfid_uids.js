@@ -44,6 +44,8 @@ function openRfidEditModal(row) {
   var table = document.getElementById('rfid-uids-table');
   var tbody = table ? table.querySelector('tbody') : null;
   var pagination = document.getElementById('rfid-pagination');
+  var scannedModal = document.getElementById('scanned-uid-modal');
+  var openScanned = document.getElementById('open-scanned-uid');
   var viewModal = document.getElementById('rfid-view-modal');
   var editModal = document.getElementById('rfid-edit-modal');
   var editForm = document.getElementById('rfid-edit-form');
@@ -127,6 +129,20 @@ function openRfidEditModal(row) {
       applyPage();
     });
   }
+
+  if (openScanned && scannedModal) {
+    openScanned.addEventListener('click', function () {
+      scannedModal.classList.add('open');
+      scannedModal.setAttribute('aria-hidden', 'false');
+    });
+  }
+  if (scannedModal) {
+    scannedModal.addEventListener('click', function (event) {
+      if (event.target === scannedModal) closeModal(scannedModal);
+    });
+  }
+  var scannedClose = document.getElementById('scanned-uid-close');
+  if (scannedClose) scannedClose.addEventListener('click', function () { closeModal(scannedModal); });
 
   if (viewModal) {
     viewModal.addEventListener('click', function (event) {

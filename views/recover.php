@@ -1,5 +1,6 @@
 <?php
 include '../server/db.php';
+require_once __DIR__ . '/../server/recovery_access.php';
 if (session_status() === PHP_SESSION_NONE) { session_start(); }
 
 // Prevent the browser from serving stale copies of this page (e.g. via bfcache)
@@ -62,7 +63,7 @@ function fetch_user_by_identifier($connect, $identifier) {
     $identifier = trim($identifier);
     if ($identifier === '') return null;
 
-    $sql = "SELECT id, email, user_id, username FROM users WHERE user_id = ? OR username = ? LIMIT 1";
+    $sql = "SELECT id, email, user_id, username, approval_status, is_blocked FROM users WHERE user_id = ? OR username = ? LIMIT 1";
     $stmt = mysqli_prepare($connect, $sql);
     if (!$stmt) return null;
     mysqli_stmt_bind_param($stmt, 'ss', $identifier, $identifier);
@@ -188,6 +189,18 @@ function mask_user_id($userId) {
     return substr($userId, 0, 2) . str_repeat('*', max(1, strlen($userId) - 4)) . substr($userId, -2);
 }
 
+// Re-check accounts already in recovery if approval or block status changes mid-flow.
+foreach (['recover_user_id', 'recover_otp_user_id', 'pw_reset_user_id'] as $recoverySessionKey) {
+    if (isset($_SESSION[$recoverySessionKey])) {
+        $accessError = passwordRecoveryAccessErrorForUser($connect, (int)$_SESSION[$recoverySessionKey]);
+        if ($accessError !== '') {
+            clear_recovery_session();
+            header('Location: ./recover.php?error=' . $accessError);
+            exit();
+        }
+    }
+}
+
 // Handle POST for identifier submission (accepts either ID Number or Username)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['stage']) && $_POST['stage'] === 'email') {
     $identifier = isset($_POST['identifier']) ? trim($_POST['identifier']) : '';
@@ -215,6 +228,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['stage']) && $_POST['s
     $user = fetch_user_by_identifier($connect, $identifier);
     if (!$user) {
         header('Location: ./recover.php?error=unknown_id');
+        exit();
+    }
+
+    $accessError = passwordRecoveryAccessError($user);
+    if ($accessError !== '') {
+        clear_recovery_session();
+        header('Location: ./recover.php?error=' . $accessError);
         exit();
     }
 
@@ -276,6 +296,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['stage']) && $_POST['s
 
     require_once __DIR__ . '/../server/send_otp_mail.php';
     $sent = send_otp_email($_SESSION['recover_email'], $otp);
+    if (function_exists('logSystemEmail')) {
+        logSystemEmail($connect, (int)($_SESSION['recover_otp_user_id'] ?? 0), (string)($_SESSION['recover_username'] ?? ''), '', 'Password-recovery code', (string)$_SESSION['recover_email'], (bool)$sent);
+    }
 
     unset($_SESSION['recover_user_id'], $_SESSION['recover_idnum']);
     // Keep recover_email so the OTP step can display where the code was sent / allow resend.
@@ -303,6 +326,9 @@ if (isset($_GET['resend_otp'])) {
 
         require_once __DIR__ . '/../server/send_otp_mail.php';
         $sent = send_otp_email($_SESSION['recover_email'], $otp);
+        if (function_exists('logSystemEmail')) {
+            logSystemEmail($connect, (int)($_SESSION['recover_otp_user_id'] ?? 0), (string)($_SESSION['recover_username'] ?? ''), '', 'Password-recovery code', (string)$_SESSION['recover_email'], (bool)$sent);
+        }
 
         header('Location: ./recover.php?step=otp' . ($sent ? '&resent=1' : '&error=resend_failed'));
         exit();
@@ -317,28 +343,33 @@ if (isset($_GET['resend_otp'])) {
 // Handle POST for OTP verification
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['stage']) && $_POST['stage'] === 'otp') {
     if (!isset($_SESSION['recover_otp'], $_SESSION['recover_otp_user_id'])) {
+        logSystem($connect, (int)($_SESSION['recover_otp_user_id'] ?? 0), (string)($_SESSION['recover_username'] ?? ''), '', 'OTP', 'Password-recovery code verification failed: no active code.', 'Failed');
         header('Location: ./recover.php?step=otp&error=expired');
         exit();
     }
 
     $entered = isset($_POST['otp']) ? trim($_POST['otp']) : '';
     if ($entered === '') {
+        logSystem($connect, (int)$_SESSION['recover_otp_user_id'], (string)($_SESSION['recover_username'] ?? ''), '', 'OTP', 'Password-recovery code verification failed: no code entered.', 'Failed');
         header('Location: ./recover.php?step=otp&error=empty');
         exit();
     }
 
     if (time() > (int)$_SESSION['recover_otp_expires']) {
+        logSystem($connect, (int)$_SESSION['recover_otp_user_id'], (string)($_SESSION['recover_username'] ?? ''), '', 'OTP', 'Password-recovery code verification failed: code expired.', 'Failed');
         unset($_SESSION['recover_otp'], $_SESSION['recover_otp_expires'], $_SESSION['recover_otp_user_id']);
         header('Location: ./recover.php?step=otp&error=expired');
         exit();
     }
 
-    if ($entered !== (string)$_SESSION['recover_otp']) {
+    if (!hash_equals((string)$_SESSION['recover_otp'], $entered)) {
+        logSystem($connect, (int)$_SESSION['recover_otp_user_id'], (string)($_SESSION['recover_username'] ?? ''), '', 'OTP', 'Password-recovery code verification failed.', 'Failed');
         header('Location: ./recover.php?step=otp&error=invalid');
         exit();
     }
 
     // OTP matched: allow the password reset to proceed.
+    logSystem($connect, (int)$_SESSION['recover_otp_user_id'], (string)($_SESSION['recover_username'] ?? ''), '', 'OTP', 'Password-recovery code verified.', 'Success');
     $_SESSION['pw_reset_user_id'] = (int)$_SESSION['recover_otp_user_id'];
     // Keep recover_email in the session so the Resend link can still send a fresh
     // code if the user navigates back to the OTP step. The used OTP itself is cleared.
@@ -383,7 +414,7 @@ $savedRecoveryQuestions = $qs ? [$qs['q1'], $qs['q2'], $qs['q3']] : [];
   <title>Account Recovery | UiAttend</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../css/recovery.css?v=5.2" />
+    <link rel="stylesheet" href="../css/recovery.css?v=5.4" />
 </head>
 <body>
   <div class="page-wrapper">
@@ -634,9 +665,18 @@ $savedRecoveryQuestions = $qs ? [$qs['q1'], $qs['q2'], $qs['q3']] : [];
     </footer>
   </div>
 
+  <div class="recovery-blocked-overlay" id="recovery-blocked-modal" hidden role="alertdialog" aria-modal="true" aria-labelledby="recovery-blocked-title" aria-describedby="recovery-blocked-message">
+    <div class="recovery-blocked-card">
+      <div class="recovery-blocked-icon" aria-hidden="true"><i class="fa-solid fa-lock"></i></div>
+      <h2 id="recovery-blocked-title">Account blocked</h2>
+      <p id="recovery-blocked-message">You are blocked and cannot change your password. Please contact the administrator for help.</p>
+      <button type="button" class="btn btn-primary" id="recovery-blocked-close">OK</button>
+    </div>
+  </div>
+
   <script src="../javascript/shared/otp_timer.js?v=1"></script>
   <script src="../javascript/sq.js?v=2"></script>
-  <script src="../javascript/recover.js?v=20"></script>
+  <script src="../javascript/recover.js?v=22"></script>
   <script src="../javascript/routing.js"></script>
 </body>
 </html>

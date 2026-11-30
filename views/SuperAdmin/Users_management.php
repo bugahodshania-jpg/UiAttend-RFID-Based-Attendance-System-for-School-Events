@@ -10,6 +10,18 @@ if (($_SESSION['auth_role'] ?? '') !== 'SuperAdmin') {
 }
 $userId = (int)$_SESSION['auth_user_id'];
 $authRole = $_SESSION['auth_role'];
+$newAccountCredentials = $_SESSION['new_account_credentials'] ?? null;
+unset($_SESSION['new_account_credentials']);
+if (!is_array($newAccountCredentials)
+    || empty($newAccountCredentials['username'])
+    || empty($newAccountCredentials['password'])
+    || !in_array($newAccountCredentials['role'] ?? '', ['Admin', 'SuperAdmin'], true)) {
+    $newAccountCredentials = null;
+} else {
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    header('Pragma: no-cache');
+    header('Expires: 0');
+}
 $roleMap = ['SuperAdmin' => 'Super Admin', 'Admin' => 'Admin', 'User' => 'Student', 'Student' => 'Student'];
 $roleLabel = $roleMap[$authRole ?? 'SuperAdmin'] ?? 'Super Admin';
 
@@ -44,6 +56,8 @@ $superAdminPrivilegeTitles = [
 ];
 
 require_once __DIR__ . '/../../server/db.php';
+require_once __DIR__ . '/../../server/user_edit_validation.php';
+require_once __DIR__ . '/../../server/superadmin_deletion.php';
 $privilegeDefinitions = getAdminPrivilegeDefinitions();
 
 /* Handle block/unblock/delete POST */
@@ -55,6 +69,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     }
 
     if ($action === 'resend_setup' && $targetUserId > 0 && $connect) {
+        $targetRole = '';
+        if ($stmt = mysqli_prepare($connect, "SELECT role FROM users WHERE id = ? LIMIT 1")) {
+            mysqli_stmt_bind_param($stmt, 'i', $targetUserId);
+            mysqli_stmt_execute($stmt);
+            $res = mysqli_stmt_get_result($stmt);
+            if ($res && ($row = mysqli_fetch_assoc($res))) $targetRole = (string)$row['role'];
+            mysqli_stmt_close($stmt);
+        }
+        if (in_array($targetRole, ['Admin', 'SuperAdmin'], true) && !userNeedsSetupLinkToLogin($connect, $targetUserId)) {
+            header('Location: Users_management.php?setup=failed');
+            exit();
+        }
         $invite = sendAccountSetupInvite($connect, $targetUserId, false);
         header('Location: Users_management.php?setup=' . (!empty($invite['sent']) ? 'sent' : 'failed'));
         exit();
@@ -114,14 +140,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
 
         if ($requestedRole === 'SuperAdmin') {
-            $okPromote = transferActiveSuperAdmin($connect, $targetUserId);
-            logActivity($connect, $userId, $actorName, $actorRole, 'Account', ($okPromote ? 'Set ' . $targetLabel . ' as the active Super Admin' : 'Failed to set ' . $targetLabel . ' as Super Admin'), $okPromote ? 'Success' : 'Failed');
-            if ($okPromote) {
-                unset($_SESSION['auth_user_id'], $_SESSION['auth_username'], $_SESSION['auth_role']);
-                header('Location: ../login.php');
+            if ($targetRole !== 'Admin') {
+                header('Location: Users_management.php?privileges=invalid');
                 exit();
             }
-            header('Location: Users_management.php?privileges=error');
+            $okPromote = promoteAdminToSuperAdmin($connect, $targetUserId);
+            logActivity($connect, $userId, $actorName, $actorRole, 'Account', ($okPromote ? 'Promoted ' . $targetLabel . ' to Super Admin' : 'Failed to promote ' . $targetLabel . ' to Super Admin'), $okPromote ? 'Success' : 'Failed');
+            header('Location: Users_management.php?privileges=' . ($okPromote ? 'success&role=superadmin' : 'error'));
             exit();
         }
 
@@ -179,6 +204,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
     }
 
+    if (in_array($action, ['edit', 'reset_password', 'block'], true)
+        && $targetAccountRow && userManagementIsStaging($targetAccountRow)) {
+        header('Location: Users_management.php?staging_action=denied');
+        exit();
+    }
+
     if (($action === 'block' || $action === 'unblock') && $targetUserId > 0 && $connect) {
         if ($targetUserId === $userId || ($targetRole === 'SuperAdmin' && $targetSuperAdminActive === 1)) {
             header('Location: Users_management.php?blocked=invalid');
@@ -188,13 +219,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $okBlock = false;
         if ($targetRole === 'SuperAdmin') {
             if ($action === 'unblock') {
-                $stmt = mysqli_prepare($connect, "UPDATE users SET is_blocked = 0 WHERE id = ? AND role = 'SuperAdmin' AND IFNULL(is_superadmin_active, 0) = 0");
-                mysqli_stmt_bind_param($stmt, 'i', $targetUserId);
-                $okBlock = mysqli_stmt_execute($stmt) && mysqli_stmt_affected_rows($stmt) > 0;
-                mysqli_stmt_close($stmt);
+                $chosenRole = (string)($_POST['unblock_role'] ?? '');
+                $unblockResult = unblockFormerSuperAdmin($connect, $userId, $targetUserId, $chosenRole);
+                $actorName = $_SESSION['auth_username'] ?? '';
+                $targetLabel = $targetName !== '' ? $targetName : '@' . $targetUsername;
+                $okBlock = in_array($unblockResult, ['superadmin', 'admin'], true);
+                logActivity($connect, $userId, $actorName, 'SuperAdmin', 'Account',
+                    $okBlock ? ('Unblocked ' . $targetLabel . ' as ' . ($unblockResult === 'superadmin' ? 'Super Admin' : 'Admin'))
+                             : ('Failed to unblock Super Admin ' . $targetLabel . ' (' . $unblockResult . ')'),
+                    $okBlock ? 'Success' : 'Failed');
+                header('Location: Users_management.php?blocked=' . ($okBlock ? 'unblock_' . $unblockResult : $unblockResult));
+                exit();
             } elseif ($action === 'block') {
-                $stmt = mysqli_prepare($connect, "UPDATE users SET is_blocked = 1 WHERE id = ? AND role = 'SuperAdmin' AND IFNULL(is_superadmin_active, 0) = 0");
-                mysqli_stmt_bind_param($stmt, 'i', $targetUserId);
+                $stmt = mysqli_prepare($connect, "UPDATE users SET is_blocked = 1 WHERE id = ? AND id <> ? AND role = 'SuperAdmin' AND IFNULL(is_superadmin_active, 0) = 0");
+                mysqli_stmt_bind_param($stmt, 'ii', $targetUserId, $userId);
                 $okBlock = mysqli_stmt_execute($stmt) && mysqli_stmt_affected_rows($stmt) > 0;
                 mysqli_stmt_close($stmt);
                 if ($okBlock) {
@@ -211,9 +249,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
 
         $newBlocked = ($action === 'block') ? 1 : 0;
-        $stmt = mysqli_prepare($connect, "UPDATE users SET is_blocked = ? WHERE id = ?");
-        mysqli_stmt_bind_param($stmt, 'ii', $newBlocked, $targetUserId);
-        $okBlock = mysqli_stmt_execute($stmt);
+        $stmt = mysqli_prepare($connect, "UPDATE users SET is_blocked = ? WHERE id = ? AND id <> ? AND role <> 'SuperAdmin'");
+        mysqli_stmt_bind_param($stmt, 'iii', $newBlocked, $targetUserId, $userId);
+        $okBlock = mysqli_stmt_execute($stmt) && mysqli_stmt_affected_rows($stmt) > 0;
         mysqli_stmt_close($stmt);
         if ($okBlock && $action === 'block') {
             invalidateUserLoginSessions($connect, $targetUserId);
@@ -227,26 +265,79 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         header('Location: Users_management.php?blocked=' . ($okBlock ? $action : 'invalid'));
         exit();
     }
-    if ($action === 'delete' && $targetUserId > 0 && $connect) {
-        if ($targetRole === 'SuperAdmin') {
-            header('Location: Users_management.php?deleted=invalid');
-            exit();
+    if ($action === 'delete') {
+        unset($_SESSION['delete_dependency_summary']);
+        $deleteStatus = $connect ? 'invalid' : 'error';
+        $deleteReason = trim((string)($_POST['reason'] ?? ''));
+        require_once __DIR__ . '/../../server/actor_password_proof.php';
+        $passwordConfirmed = consumeActorPasswordProof($_POST['password_proof'] ?? '', $userId, 'delete_account', $targetUserId);
+        if (superAdminDeletionReasonError($deleteReason) !== null) {
+            $deleteStatus = 'reason';
+        } elseif (!$passwordConfirmed) {
+            $deleteStatus = 'password';
+        } elseif ($connect && $targetUserId > 0 && $targetUserId !== $userId && $targetSuperAdminActive !== 1) {
+            $deleteStatus = $targetRole === '' ? 'missing' : 'error';
+            if ($targetRole !== '') {
+                if (ensureSuperAdminDeletionTable($connect) && mysqli_begin_transaction($connect)) {
+                    $cleanupOk = true;
+                    // These user-owned rows were already removed after deletion;
+                    // remove them first so their foreign keys cannot reject it.
+                    foreach (['user_sessions', 'user_security_questions', 'user_addresses', 'user_school_info', 'organization_otp_challenges'] as $tbl) {
+                        $childStmt = mysqli_prepare($connect, "DELETE FROM $tbl WHERE user_id = ?");
+                        if (!$childStmt) continue; // Table may not exist on an older installation.
+                        mysqli_stmt_bind_param($childStmt, 'i', $targetUserId);
+                        $cleanupOk = mysqli_stmt_execute($childStmt);
+                        mysqli_stmt_close($childStmt);
+                        if (!$cleanupOk) break;
+                    }
+                    if ($cleanupOk) {
+                        // Events are shared records. Keep them, but detach the
+                        // deleted account from their nullable creator field.
+                        $eventStmt = mysqli_prepare($connect, "UPDATE events SET created_by = NULL WHERE created_by = ?");
+                        $cleanupOk = (bool)$eventStmt;
+                        if ($eventStmt) {
+                            mysqli_stmt_bind_param($eventStmt, 'i', $targetUserId);
+                            $cleanupOk = mysqli_stmt_execute($eventStmt);
+                            mysqli_stmt_close($eventStmt);
+                        }
+                    }
+                    if ($cleanupOk) {
+                        $stmt = mysqli_prepare($connect, "DELETE FROM users WHERE id = ? AND id <> ? AND (role <> 'SuperAdmin' OR IFNULL(is_superadmin_active, 0) = 0) LIMIT 1");
+                        if ($stmt) {
+                            mysqli_stmt_bind_param($stmt, 'ii', $targetUserId, $userId);
+                            $executed = mysqli_stmt_execute($stmt);
+                            $affected = $executed ? mysqli_stmt_affected_rows($stmt) : 0;
+                            $deleteError = $executed ? 0 : mysqli_stmt_errno($stmt);
+                            mysqli_stmt_close($stmt);
+                            $reasonSaved = $executed && $affected === 1
+                                && recordSuperAdminDeletion($connect, $userId, (string)($_SESSION['auth_username'] ?? ''), 'account', $targetUserId, $targetName !== '' ? $targetName : '@' . $targetUsername, $deleteReason);
+                            if ($reasonSaved && mysqli_commit($connect)) {
+                                $deleteStatus = 'success';
+                            } else {
+                                if ($deleteError === 1451) $deleteStatus = 'related';
+                                elseif ($executed && $affected === 0) $deleteStatus = 'missing';
+                                mysqli_rollback($connect);
+                                if ($deleteStatus === 'related') {
+                                    require_once __DIR__ . '/../../server/user_delete_dependencies.php';
+                                    $_SESSION['delete_dependency_summary'] = blockingUserDeleteReferences($connect, $targetUserId);
+                                }
+                            }
+                        } else {
+                            mysqli_rollback($connect);
+                        }
+                    } else {
+                        mysqli_rollback($connect);
+                    }
+                }
+                $actorName = $_SESSION['auth_username'] ?? '';
+                $actorRole = $_SESSION['auth_role'] ?? 'SuperAdmin';
+                $targetLabel = $targetName !== '' ? $targetName : '@' . $targetUsername;
+                $deleteDescription = ($deleteStatus === 'success' ? 'Deleted account ' : 'Failed to delete account ') . $targetLabel;
+                if ($deleteStatus === 'success') $deleteDescription = superAdminDeletionLogDescription($deleteDescription, $deleteReason);
+                logActivity($connect, $userId, $actorName, $actorRole, 'Account', $deleteDescription, $deleteStatus === 'success' ? 'Success' : 'Failed');
+            }
         }
-        $stmt = mysqli_prepare($connect, "DELETE FROM users WHERE id = ?");
-        mysqli_stmt_bind_param($stmt, 'i', $targetUserId);
-        mysqli_stmt_execute($stmt);
-        mysqli_stmt_close($stmt);
-        $forTbls = ['user_sessions', 'user_security_questions', 'user_addresses'];
-        foreach ($forTbls as $tbl) {
-            $stmt = mysqli_prepare($connect, "DELETE FROM $tbl WHERE user_id = ?");
-            mysqli_stmt_bind_param($stmt, 'i', $targetUserId);
-            mysqli_stmt_execute($stmt);
-            mysqli_stmt_close($stmt);
-        }
-        $actorName = $_SESSION['auth_username'] ?? '';
-        $actorRole = $_SESSION['auth_role'] ?? 'SuperAdmin';
-        logActivity($connect, $userId, $actorName, $actorRole, 'Account', 'Deleted account ' . ($targetName !== '' ? $targetName : '@' . $targetUsername), 'Success');
-        header('Location: Users_management.php?deleted=success');
+        header('Location: Users_management.php?deleted=' . $deleteStatus);
         exit();
     }
     if ($action === 'reset_password') {
@@ -263,6 +354,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
             header('Location: Users_management.php?reset_error=invalid');
             exit();
         }
+        if ((int)($targetAccountRow['is_blocked'] ?? 0) === 1) {
+            header('Location: Users_management.php?reset_error=blocked');
+            exit();
+        }
         if ($newPassword === '' || $confirmPassword === '') {
             header('Location: Users_management.php?reset_error=empty');
             exit();
@@ -277,11 +372,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         }
 
         $newHash = password_hash($newPassword, PASSWORD_DEFAULT);
-        $stmt = mysqli_prepare($connect, "UPDATE users SET password_hash = ?, updated_at = NOW() WHERE id = ?");
+        $stmt = mysqli_prepare($connect, "UPDATE users SET password_hash = ?, updated_at = NOW() WHERE id = ? AND IFNULL(is_blocked, 0) = 0");
         $okReset = false;
         if ($stmt) {
             mysqli_stmt_bind_param($stmt, 'si', $newHash, $targetUserId);
-            $okReset = mysqli_stmt_execute($stmt);
+            $okReset = mysqli_stmt_execute($stmt) && mysqli_stmt_affected_rows($stmt) === 1;
             mysqli_stmt_close($stmt);
         }
         if ($okReset) {
@@ -296,7 +391,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
     if ($action === 'edit' && $targetUserId > 0 && $connect) {
         $editGuardRow = $targetAccountRow;
         $editGuardRow['id'] = $targetUserId;
-        if (isProtectedInactiveSuperAdmin($editGuardRow, $userId)) {
+        if (isProtectedInactiveSuperAdmin($editGuardRow, $userId)
+            || ($targetRole === 'SuperAdmin' && (int)($targetAccountRow['is_blocked'] ?? 0) === 1)) {
             header('Location: Users_management.php?updated=inactive_sa');
             exit();
         }
@@ -310,72 +406,73 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
         $editSex = $_POST['edit_sex'] ?? '';
         $editDob = $_POST['edit_dob'] ?: null;
         $editEmail = trim($_POST['edit_email'] ?? '');
-        $editRfid = normalizeRfidUid($_POST['edit_rfid_uid'] ?? '');
         $editStreet = trim($_POST['edit_street'] ?? '');
         $editBarangay = trim($_POST['edit_barangay'] ?? '');
         $editCity = trim($_POST['edit_city'] ?? '');
         $editProvince = trim($_POST['edit_province'] ?? '');
         $editZip = trim($_POST['edit_zip'] ?? '');
 
-        if ($editFirstName !== '' && $editLastName !== '' && $editEmail !== '') {
-            if ($editRole === 'SuperAdmin' && $targetRole !== 'SuperAdmin' && !canAddSuperAdminAccount($connect)) {
-                header('Location: Users_management.php?updated=sa_slot');
-                exit();
-            }
-            if ($editRfid !== '' && !preg_match('/^[A-Z0-9]{8,20}$/', $editRfid)) {
-                header('Location: Users_management.php?updated=rfid');
-                exit();
-            }
-            if ($editRfid !== '' && rfidUidIsTaken($connect, $editRfid, $targetUserId)) {
-                header('Location: Users_management.php?updated=rfid_taken');
-                exit();
-            }
-            $age = null;
-            if ($editDob) {
-                $dobDate = new DateTime($editDob);
-                $age = $dobDate->diff(new DateTime())->y;
-            }
-            $stmt = mysqli_prepare($connect, "UPDATE users SET user_id=?, role=?, username=?, first_name=?, middle_name=?, last_name=?, extension_name=?, sex=NULLIF(?, ''), date_of_birth=?, age=?, email=? WHERE id=?");
-            mysqli_stmt_bind_param($stmt, 'sssssssssssi', $editUserId, $editRole, $editUsername, $editFirstName, $editMiddleName, $editLastName, $editExtName, $editSex, $editDob, $age, $editEmail, $targetUserId);
-            mysqli_stmt_execute($stmt);
-            mysqli_stmt_close($stmt);
-
-            $hasAddress = false;
-            $chk = mysqli_prepare($connect, "SELECT 1 FROM user_addresses WHERE user_id=? LIMIT 1");
-            mysqli_stmt_bind_param($chk, 'i', $targetUserId);
-            mysqli_stmt_execute($chk);
-            $chkRes = mysqli_stmt_get_result($chk);
-            $hasAddress = mysqli_num_rows($chkRes) > 0;
-            mysqli_stmt_close($chk);
-
-            if ($hasAddress) {
-                $stmt2 = mysqli_prepare($connect, "UPDATE user_addresses SET street=?, barangay=?, city_municipality=?, province=?, zip_code=? WHERE user_id=?");
-                mysqli_stmt_bind_param($stmt2, 'sssssi', $editStreet, $editBarangay, $editCity, $editProvince, $editZip, $targetUserId);
-                mysqli_stmt_execute($stmt2);
-                mysqli_stmt_close($stmt2);
-            } else {
-                $stmt2 = mysqli_prepare($connect, "INSERT INTO user_addresses (user_id, street, barangay, city_municipality, province, zip_code) VALUES (?, ?, ?, ?, ?, ?)");
-                mysqli_stmt_bind_param($stmt2, 'isssss', $targetUserId, $editStreet, $editBarangay, $editCity, $editProvince, $editZip);
-                mysqli_stmt_execute($stmt2);
-                mysqli_stmt_close($stmt2);
-            }
-
-            $actorName = $_SESSION['auth_username'] ?? '';
-            $actorRole = $_SESSION['auth_role'] ?? 'SuperAdmin';
-            $schoolError = saveUserSchoolProfile($connect, $targetUserId, [
-                'rfid_uid' => $editRfid,
-                'college' => trim((string)($_POST['edit_college'] ?? '')),
-                'program' => trim((string)($_POST['edit_program'] ?? '')),
-                'year_level' => trim((string)($_POST['edit_year_level'] ?? '')),
-            ], !in_array($editRole, ['User', 'Student'], true));
-            if ($schoolError !== '') {
-                header('Location: Users_management.php?updated=' . $schoolError);
-                exit();
-            }
-            logActivity($connect, $userId, $actorName, $actorRole, 'Account', 'Updated account information for ' . $editFirstName . ' ' . $editLastName, 'Success');
-            header('Location: Users_management.php?updated=success');
+        $editValidationError = validateManagedUserEdit($connect, $targetUserId, $_POST, true);
+        if ($editValidationError !== '') {
+            $_SESSION['edit_validation_error'] = $editValidationError;
+            header('Location: Users_management.php?updated=validation');
             exit();
         }
+        if ($editRole === 'SuperAdmin' && $targetRole !== 'SuperAdmin' && !canAddSuperAdminAccount($connect)) {
+            header('Location: Users_management.php?updated=sa_slot');
+            exit();
+        }
+        $age = null;
+        if ($editDob) {
+            $dobDate = new DateTime($editDob);
+            $age = $dobDate->diff(new DateTime())->y;
+        }
+        $stmt = mysqli_prepare($connect, "UPDATE users SET user_id=?, role=?, username=?, first_name=?, middle_name=?, last_name=?, extension_name=?, sex=NULLIF(?, ''), date_of_birth=?, age=?, email=? WHERE id=?");
+        mysqli_stmt_bind_param($stmt, 'sssssssssssi', $editUserId, $editRole, $editUsername, $editFirstName, $editMiddleName, $editLastName, $editExtName, $editSex, $editDob, $age, $editEmail, $targetUserId);
+        mysqli_stmt_execute($stmt);
+        mysqli_stmt_close($stmt);
+
+        $hasAddress = false;
+        $chk = mysqli_prepare($connect, "SELECT 1 FROM user_addresses WHERE user_id=? LIMIT 1");
+        mysqli_stmt_bind_param($chk, 'i', $targetUserId);
+        mysqli_stmt_execute($chk);
+        $chkRes = mysqli_stmt_get_result($chk);
+        $hasAddress = mysqli_num_rows($chkRes) > 0;
+        mysqli_stmt_close($chk);
+
+        if ($hasAddress) {
+            $stmt2 = mysqli_prepare($connect, "UPDATE user_addresses SET street=?, barangay=?, city_municipality=?, province=?, zip_code=? WHERE user_id=?");
+            mysqli_stmt_bind_param($stmt2, 'sssssi', $editStreet, $editBarangay, $editCity, $editProvince, $editZip, $targetUserId);
+            mysqli_stmt_execute($stmt2);
+            mysqli_stmt_close($stmt2);
+        } else {
+            $stmt2 = mysqli_prepare($connect, "INSERT INTO user_addresses (user_id, street, barangay, city_municipality, province, zip_code) VALUES (?, ?, ?, ?, ?, ?)");
+            mysqli_stmt_bind_param($stmt2, 'isssss', $targetUserId, $editStreet, $editBarangay, $editCity, $editProvince, $editZip);
+            mysqli_stmt_execute($stmt2);
+            mysqli_stmt_close($stmt2);
+        }
+
+        $actorName = $_SESSION['auth_username'] ?? '';
+        $actorRole = $_SESSION['auth_role'] ?? 'SuperAdmin';
+        $existingSchool = userSchoolInfoRow($connect, $targetUserId) ?: [];
+        $schoolInput = [
+            'college' => trim((string)($_POST['edit_college'] ?? '')),
+            'program' => trim((string)($_POST['edit_program'] ?? '')),
+            'year_level' => trim((string)($_POST['edit_year_level'] ?? '')),
+        ];
+        $schoolChanged = $schoolInput['college'] !== trim((string)($existingSchool['college'] ?? ''))
+            || $schoolInput['program'] !== trim((string)($existingSchool['program'] ?? ''))
+            || $schoolInput['year_level'] !== trim((string)($existingSchool['year_level'] ?? ''));
+        $schoolError = $schoolChanged
+            ? saveUserSchoolProfile($connect, $targetUserId, $schoolInput, !in_array($editRole, ['User', 'Student'], true))
+            : '';
+        if ($schoolError !== '') {
+            header('Location: Users_management.php?updated=' . $schoolError);
+            exit();
+        }
+        logActivity($connect, $userId, $actorName, $actorRole, 'Account', 'Updated account information for ' . $editFirstName . ' ' . $editLastName, 'Success');
+        header('Location: Users_management.php?updated=success');
+        exit();
     }
 }
 
@@ -390,7 +487,6 @@ $counts = [
     'all' => 0,
     'SuperAdmin' => 0,
     'Admin' => 0,
-    'Student' => 0,
     'User' => 0,
     'staging' => 0,
 ];
@@ -412,10 +508,11 @@ if ($connect) {
     }
 
     /* Only approved users */
-    $res = mysqli_query($connect, "SELECT u.id, u.user_id, u.first_name, u.middle_name, u.last_name, u.extension_name, u.date_of_birth, u.age, u.sex, u.username, u.email, u.role, u.is_active, u.is_blocked, u.is_superadmin_active, u.created_at, u.updated_at, u.approval_status, usi.rfid_uid, usi.college, usi.program, usi.year_level, ua.street, ua.barangay, ua.city_municipality, ua.province, ua.country, ua.zip_code, usq.created_at AS security_created, usq.updated_at AS security_updated, CASE WHEN usq.user_id IS NULL THEN 0 ELSE 1 END AS has_security_questions, CASE WHEN ll.user_id IS NULL THEN 0 ELSE 1 END AS has_logged_in FROM users u LEFT JOIN user_security_questions usq ON usq.user_id = u.id LEFT JOIN user_addresses ua ON ua.user_id = u.id LEFT JOIN user_school_info usi ON usi.user_id = u.id LEFT JOIN (SELECT DISTINCT user_id FROM login_logs WHERE login_status = 'Success') ll ON ll.user_id = u.id WHERE u.approval_status = 'Approved' ORDER BY u.created_at DESC");
+    $res = mysqli_query($connect, "SELECT u.id, u.user_id, u.first_name, u.middle_name, u.last_name, u.extension_name, u.date_of_birth, u.age, u.sex, u.username, u.email, u.role, u.is_active, u.is_blocked, u.is_superadmin_active, u.must_change_password, u.setup_required, u.created_at, u.updated_at, u.approval_status, usi.college, usi.program, usi.year_level, ua.street, ua.barangay, ua.city_municipality, ua.province, ua.country, ua.zip_code, usq.created_at AS security_created, usq.updated_at AS security_updated, CASE WHEN usq.user_id IS NULL THEN 0 ELSE 1 END AS has_security_questions, CASE WHEN ll.user_id IS NULL THEN 0 ELSE 1 END AS has_logged_in FROM users u LEFT JOIN user_security_questions usq ON usq.user_id = u.id LEFT JOIN user_addresses ua ON ua.user_id = u.id LEFT JOIN user_school_info usi ON usi.user_id = u.id LEFT JOIN (SELECT DISTINCT user_id FROM login_logs WHERE login_status = 'Success') ll ON ll.user_id = u.id WHERE u.approval_status = 'Approved' ORDER BY u.user_id ASC, u.id ASC");
     if ($res) {
         while ($row = mysqli_fetch_assoc($res)) {
             $row['admin_privileges'] = ($row['role'] === 'Admin' || $row['role'] === 'SuperAdmin') ? getAdminPrivileges($connect, (int)$row['id']) : [];
+            $row['needs_setup_link_to_login'] = in_array($row['role'], ['Admin', 'SuperAdmin'], true) && userNeedsSetupLinkToLogin($connect, (int)$row['id']);
             $users[] = $row;
         }
     }
@@ -447,18 +544,16 @@ if ($connect) {
             continue;
         }
         $counts['all']++;
-        $role = $u['role'];
+        $role = $u['role'] === 'Student' ? 'User' : $u['role'];
         if (isset($counts[$role])) {
             $counts[$role]++;
-        } else {
-            $counts['User']++;
         }
     }
 
     $stats['total'] = $counts['all'];
     $stats['superadmins'] = $counts['SuperAdmin'];
     $stats['admins'] = $counts['Admin'];
-    $stats['users'] = $counts['User'] + $counts['Student'];
+    $stats['users'] = $counts['User'];
 
     $pQ = mysqli_query($connect, "SELECT COUNT(*) AS c FROM users WHERE approval_status = 'Pending'");
     if ($pQ && $pR = mysqli_fetch_assoc($pQ)) {
@@ -520,8 +615,10 @@ function statusClass($active) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Users Management | UiAttend</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../../css/SuperAdmin/Users_management.css?v=9.4">
+    <link rel="stylesheet" href="../../css/SuperAdmin/Users_management.css?v=9.5">
+    <link rel="stylesheet" href="../../css/shared/superadmin_deletion_reason.css?v=1">
     <link rel="stylesheet" href="../../css/shared/row-menu.css?v=1.0">
+    <link rel="stylesheet" href="../../css/shared/temporary_credentials.css?v=1">
     <link rel="stylesheet" href="../../css/shared/notifications.css?v=1.2">
 </head>
 
@@ -563,9 +660,9 @@ function statusClass($active) {
             </a>
             <a href="RegistrationApproval.php" class="side-item">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
-                    <circle cx="9" cy="7" r="4"></circle>
-                    <polyline points="16 11 18 13 22 9"></polyline>
+                    <path d="m2 10 10-5 10 5-10 5-10-5z"></path>
+                    <path d="M6 12.5V17c0 2 12 2 12 0v-4.5"></path>
+                    <path d="M22 10v6"></path>
                 </svg>
                 Pending Registration
                 <?php if ($pendingApprovals > 0): ?><span class="side-badge"><?php echo $pendingApprovals; ?></span><?php endif; ?>
@@ -581,7 +678,7 @@ function statusClass($active) {
 
             <?php include __DIR__ . '/../shared/attendance_nav.php'; ?>
 
-            <span class="sidebar-label sidebar-label-group">System</span>
+            <span class="sidebar-label sidebar-label-group">Logs</span>
             <a href="LoginLogs.php" class="side-item">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path>
@@ -596,6 +693,7 @@ function statusClass($active) {
                 </svg>
                 Activity Logs
             </a>
+            <?php include __DIR__ . '/../shared/system_logs_nav.php'; ?>
         </nav>
 
         <div class="sidebar-footer">
@@ -680,14 +778,24 @@ function statusClass($active) {
         <!-- CONTENT -->
         <main class="main-content">
 
-            <?php if (isset($_GET['blocked']) && ($_GET['blocked'] === 'block' || $_GET['blocked'] === 'unblock')): ?>
+            <?php if (isset($_GET['staging_action'])): ?>
+            <div class="toast-success toast-error" id="toastStagingAction" role="alert">
+                <div class="toast-content">
+                    <strong>Action not available</strong>
+                    <span>Finish account setup before editing, resetting the password, or blocking this account.</span>
+                </div>
+                <button type="button" class="toast-close" onclick="document.getElementById('toastStagingAction').style.display='none'" aria-label="Close">&times;</button>
+            </div>
+            <?php endif; ?>
+
+            <?php if (isset($_GET['blocked']) && in_array($_GET['blocked'], ['block', 'unblock', 'unblock_superadmin', 'unblock_admin'], true)): ?>
             <div class="toast-success" id="toastBlocked">
                 <div class="toast-icon">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
                 </div>
                 <div class="toast-content">
                     <strong>User <?php echo $_GET['blocked'] === 'block' ? 'blocked' : 'unblocked'; ?> successfully</strong>
-                    <span>The user account has been <?php echo $_GET['blocked'] === 'block' ? 'blocked' : 'unblocked'; ?>.</span>
+                    <span><?php echo $_GET['blocked'] === 'unblock_superadmin' ? 'The account was restored as Super Admin. They can sign in when the exclusive session is free.' : ($_GET['blocked'] === 'unblock_admin' ? 'The account is now an Admin. A Super Admin can promote it again when a slot is free.' : 'The user account has been ' . ($_GET['blocked'] === 'block' ? 'blocked' : 'unblocked') . '.'); ?></span>
                 </div>
                 <button type="button" class="toast-close" onclick="document.getElementById('toastBlocked').style.display='none'" aria-label="Close">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
@@ -700,7 +808,7 @@ function statusClass($active) {
                 </div>
                 <div class="toast-content">
                     <strong>Account not updated</strong>
-                    <span>The active Superadmin account cannot be blocked or unblocked here.</span>
+                    <span><?php echo ($_GET['blocked'] ?? '') === 'slot_full' ? 'Both Super Admin slots are occupied. Choose Unblock as Admin, or free a slot first.' : 'You cannot block or unblock your own Super Admin account.'; ?></span>
                 </div>
                 <button type="button" class="toast-close" onclick="document.getElementById('toastBlocked').style.display='none'" aria-label="Close">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
@@ -722,6 +830,8 @@ function statusClass($active) {
                     <span><?php
                         if ($_GET['privileges'] === 'success' && (($_GET['role'] ?? '') === 'admin')) {
                             echo 'The account is now an Admin and Superadmin access has been removed.';
+                        } elseif ($_GET['privileges'] === 'success' && (($_GET['role'] ?? '') === 'superadmin')) {
+                            echo 'The account is now a Super Admin and can sign in when the exclusive session is free.';
                         } elseif ($_GET['privileges'] === 'success') {
                             echo 'The admin account permissions have been saved.';
                         } elseif ($_GET['privileges'] === 'sa_slot') {
@@ -737,14 +847,39 @@ function statusClass($active) {
             </div>
             <?php endif; ?>
 
-            <?php if (isset($_GET['deleted']) && $_GET['deleted'] === 'success'): ?>
-            <div class="toast-success" id="toastDeleted">
+            <?php if (isset($_GET['deleted'])): ?>
+            <?php $deleteSucceeded = $_GET['deleted'] === 'success'; ?>
+            <div class="toast-success<?php echo $deleteSucceeded ? '' : ' toast-error'; ?>" id="toastDeleted">
                 <div class="toast-icon">
+                    <?php if ($deleteSucceeded): ?>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                    <?php else: ?>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                    <?php endif; ?>
                 </div>
                 <div class="toast-content">
-                    <strong>User deleted successfully</strong>
-                    <span>The user account has been permanently removed.</span>
+                    <strong><?php echo $deleteSucceeded ? 'User deleted successfully' : 'User was not deleted'; ?></strong>
+                    <span><?php
+                        if ($deleteSucceeded) echo 'The user account has been permanently removed.';
+                        elseif ($_GET['deleted'] === 'related') {
+                            $links = $_SESSION['delete_dependency_summary'] ?? [];
+                            if ($links) {
+                                $details = [];
+                                foreach (array_slice($links, 0, 6) as $link) {
+                                    $details[] = $link['table'] . '.' . $link['column'] . ' (' . (int)$link['count'] . ')';
+                                }
+                                echo 'Deletion was cancelled. Linked records: ' . htmlspecialchars(implode(', ', $details), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '.';
+                            } else {
+                                echo 'Deletion was cancelled because other records still reference this account.';
+                            }
+                            unset($_SESSION['delete_dependency_summary']);
+                        }
+                        elseif ($_GET['deleted'] === 'missing') echo 'The account could not be found. Refresh the list and try again.';
+                        elseif ($_GET['deleted'] === 'invalid') echo 'This account cannot be deleted.';
+                        elseif ($_GET['deleted'] === 'reason') echo 'Explain the deletion reason in at least 20 characters and three words.';
+                        elseif ($_GET['deleted'] === 'password') echo 'Password confirmation expired or was not completed. Please try again.';
+                        else echo 'The database could not delete this account. Please try again.';
+                    ?></span>
                 </div>
                 <button type="button" class="toast-close" onclick="document.getElementById('toastDeleted').style.display='none'" aria-label="Close">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
@@ -767,6 +902,21 @@ function statusClass($active) {
             </div>
             <?php endif; ?>
 
+            <?php if (isset($_GET['added']) && $_GET['added'] === 'credentials_emailed'): ?>
+            <div class="toast-success" id="toastCredentialsEmailed">
+                <div class="toast-icon">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+                </div>
+                <div class="toast-content">
+                    <strong>Credential email accepted for delivery</strong>
+                    <span>The mail server accepted the User ID, username, temporary password, and login link. Inbox delivery is not confirmed; check spam or quarantine if it does not arrive.</span>
+                </div>
+                <button type="button" class="toast-close" onclick="document.getElementById('toastCredentialsEmailed').style.display='none'" aria-label="Close">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+            <?php endif; ?>
+
             <?php if (isset($_GET['setup'])): ?>
             <div class="toast-success<?php echo $_GET['setup'] === 'sent' ? '' : ' toast-error'; ?>" id="toastSetup">
                 <div class="toast-icon">
@@ -777,8 +927,8 @@ function statusClass($active) {
                     <?php endif; ?>
                 </div>
                 <div class="toast-content">
-                    <strong><?php echo $_GET['setup'] === 'sent' ? 'Setup link sent' : 'Setup link not sent'; ?></strong>
-                    <span><?php echo $_GET['setup'] === 'sent' ? 'A new one-time activation link was emailed. It expires in 15 minutes and becomes invalid after setup is complete.' : 'The setup email could not be sent. Try again in a moment.'; ?></span>
+                    <strong><?php echo $_GET['setup'] === 'sent' ? 'Setup link sent' : ($_GET['setup'] === 'temp_failed' ? 'Temporary password not generated' : 'Setup link not sent'); ?></strong>
+                    <span><?php echo $_GET['setup'] === 'sent' ? 'A new one-time activation link was emailed. It expires in 15 minutes and becomes invalid after setup is complete.' : ($_GET['setup'] === 'temp_failed' ? 'A new temporary password could not be generated. Try again.' : 'The setup email could not be sent. Try again in a moment.'); ?></span>
                 </div>
                 <button type="button" class="toast-close" onclick="document.getElementById('toastSetup').style.display='none'" aria-label="Close">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
@@ -818,8 +968,11 @@ function statusClass($active) {
             <?php
                 $updatedErr = (string)$_GET['updated'];
                 $updatedErrMsg = superAdminSlotFilledMessage();
-                if ($updatedErr === 'inactive_sa') {
-                    $updatedErrMsg = 'The Inactive Super Admin account cannot be edited. You can still reset the password from Actions.';
+                if ($updatedErr === 'validation') {
+                    $updatedErrMsg = (string)($_SESSION['edit_validation_error'] ?? 'Please check the changed fields.');
+                    unset($_SESSION['edit_validation_error']);
+                } elseif ($updatedErr === 'inactive_sa') {
+                    $updatedErrMsg = 'This Super Admin account cannot be edited while inactive or blocked. Unblock the account first.';
                 } elseif ($updatedErr === 'rfid_taken') {
                     $updatedErrMsg = 'That RFID UID is already registered to another user.';
                 } elseif ($updatedErr === 'rfid_not_scanned') {
@@ -833,7 +986,7 @@ function statusClass($active) {
                 } elseif ($updatedErr === 'school_year') {
                     $updatedErrMsg = 'Choose a valid year level.';
                 } elseif ($updatedErr === 'school_rfid') {
-                    $updatedErrMsg = 'Enter an RFID UID before saving school information.';
+                    $updatedErrMsg = 'Enroll an RFID card in Scanned UID before saving school information.';
                 } elseif ($updatedErr === 'school') {
                     $updatedErrMsg = 'School information could not be saved. Please try again.';
                 }
@@ -875,6 +1028,7 @@ function statusClass($active) {
                 elseif ($resetErr === 'mismatch') $resetErrMsg = 'New password and confirmation do not match.';
                 elseif ($resetErr === 'weak') $resetErrMsg = 'Password must be at least 8 characters.';
                 elseif ($resetErr === 'invalid') $resetErrMsg = 'That user could not be found.';
+                elseif ($resetErr === 'blocked') $resetErrMsg = 'This account is blocked. Unblock it before resetting its password.';
             ?>
             <div class="toast-success toast-error" id="toastResetError">
                 <div class="toast-icon">
@@ -898,7 +1052,7 @@ function statusClass($active) {
                         All <span class="gradient-text">Users</span>
                     </h2>
                     <p class="welcome-subtitle">
-                        Every registered account on the platform — SuperAdmins, Admins and Users.
+                        Every registered account on the platform — Super Admins, Admins and Students.
                     </p>
                 </div>
             </section>
@@ -951,7 +1105,7 @@ function statusClass($active) {
                     </div>
                     <div class="stat-info">
                         <span class="stat-value" id="stat-users"><?php echo $stats['users']; ?></span>
-                        <span class="stat-label">User (Student)</span>
+                        <span class="stat-label">Students</span>
                     </div>
                 </div>
             </section>
@@ -961,7 +1115,7 @@ function statusClass($active) {
                 <div class="dash-card span-12">
                     <div class="dash-card-head">
                         <div>
-                            <h3 id="users-list-title">Registered Accounts</h3>
+                            <h3 id="users-list-title">Users Accounts</h3>
                             <p id="users-list-subtitle">Complete list of all users across every role.</p>
                         </div>
                         <button type="button" class="filter-tab staging-tab" id="staging-tab" data-filter-view="staging" aria-pressed="false" title="Accounts awaiting first login or with incomplete data">
@@ -977,7 +1131,7 @@ function statusClass($active) {
                                     <option value="All" data-role-label="All" selected>All (<?php echo (int)$counts['all']; ?>)</option>
                                     <option value="SuperAdmin" data-role-label="Super Admin">Super Admin (<?php echo (int)$counts['SuperAdmin']; ?>)</option>
                                     <option value="Admin" data-role-label="Admin">Admin (<?php echo (int)$counts['Admin']; ?>)</option>
-                                    <option value="User" data-role-label="User (Student)">User (Student) (<?php echo (int)$counts['User']; ?>)</option>
+                                    <option value="User" data-role-label="Students">Students (<?php echo (int)$counts['User']; ?>)</option>
                                 </select>
                             </label>
                             <label class="role-filter" for="status-filter">
@@ -999,7 +1153,7 @@ function statusClass($active) {
                             </a>
                             <div class="user-search">
                                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                                <input type="text" id="user-id-search" placeholder="Search User ID" autocomplete="off">
+                                <input type="search" readonly onpointerdown="this.readOnly=false" onkeydown="this.readOnly=false" id="user-id-search" placeholder="Search name or User ID" aria-label="Search users by name, ID, username, or email" autocomplete="off" spellcheck="false" autocapitalize="off">
                             </div>
                         </div>
                     </div>
@@ -1024,8 +1178,8 @@ function statusClass($active) {
                                     </tr>
                                 <?php else: ?>
                                     <?php foreach ($users as $u): ?>
-                                        <?php $acctStatus = userManagementStatus($u); ?>
-                                        <tr data-id="<?php echo (int)$u['id']; ?>" data-role="<?php echo htmlspecialchars($u['role']); ?>" data-user-id="<?php echo htmlspecialchars($u['user_id']); ?>" data-blocked="<?php echo (int)($u['is_blocked'] ?? 0); ?>" data-first-name="<?php echo htmlspecialchars($u['first_name']); ?>" data-middle-name="<?php echo htmlspecialchars($u['middle_name'] ?? ''); ?>" data-last-name="<?php echo htmlspecialchars($u['last_name']); ?>" data-extension-name="<?php echo htmlspecialchars($u['extension_name'] ?? ''); ?>" data-sex="<?php echo htmlspecialchars($u['sex'] ?? ''); ?>" data-dob="<?php echo htmlspecialchars($u['date_of_birth'] ?? ''); ?>" data-age="<?php echo htmlspecialchars($u['age'] ?? ''); ?>" data-email="<?php echo htmlspecialchars($u['email']); ?>" data-rfid-uid="<?php echo htmlspecialchars($u['rfid_uid'] ?? ''); ?>" data-college="<?php echo htmlspecialchars($u['college'] ?? ''); ?>" data-program="<?php echo htmlspecialchars($u['program'] ?? ''); ?>" data-year-level="<?php echo htmlspecialchars($u['year_level'] ?? ''); ?>" data-username="<?php echo htmlspecialchars($u['username']); ?>" data-street="<?php echo htmlspecialchars($u['street'] ?? ''); ?>" data-barangay="<?php echo htmlspecialchars($u['barangay'] ?? ''); ?>" data-city="<?php echo htmlspecialchars($u['city_municipality'] ?? ''); ?>" data-province="<?php echo htmlspecialchars($u['province'] ?? ''); ?>" data-country="<?php echo htmlspecialchars($u['country'] ?? ''); ?>" data-zip="<?php echo htmlspecialchars($u['zip_code'] ?? ''); ?>" data-approval="<?php echo htmlspecialchars($u['approval_status'] ?? ''); ?>" data-active="<?php echo (int)($u['is_active'] ?? 1); ?>" data-created="<?php echo htmlspecialchars($u['created_at']); ?>" data-updated="<?php echo htmlspecialchars($u['updated_at'] ?? ''); ?>" data-security-has="<?php echo (int)($u['has_security_questions'] ?? 0); ?>" data-security-updated="<?php echo htmlspecialchars($u['security_updated'] ?? ''); ?>" data-security-created="<?php echo htmlspecialchars($u['security_created'] ?? ''); ?>" data-logged-in="<?php echo (int)($u['has_logged_in'] ?? 0); ?>" data-account-status="<?php echo htmlspecialchars($acctStatus['label']); ?>" data-account-status-badge="<?php echo htmlspecialchars($acctStatus['badge']); ?>">
+                                        <?php $acctStatus = userManagementStatus($u); $isStaging = userManagementIsStaging($u); ?>
+                                        <tr data-id="<?php echo (int)$u['id']; ?>" data-role="<?php echo htmlspecialchars($u['role']); ?>" data-user-id="<?php echo htmlspecialchars($u['user_id']); ?>" data-blocked="<?php echo (int)($u['is_blocked'] ?? 0); ?>" data-first-name="<?php echo htmlspecialchars($u['first_name']); ?>" data-middle-name="<?php echo htmlspecialchars($u['middle_name'] ?? ''); ?>" data-last-name="<?php echo htmlspecialchars($u['last_name']); ?>" data-extension-name="<?php echo htmlspecialchars($u['extension_name'] ?? ''); ?>" data-sex="<?php echo htmlspecialchars($u['sex'] ?? ''); ?>" data-dob="<?php echo htmlspecialchars($u['date_of_birth'] ?? ''); ?>" data-age="<?php echo htmlspecialchars($u['age'] ?? ''); ?>" data-email="<?php echo htmlspecialchars($u['email']); ?>" data-college="<?php echo htmlspecialchars($u['college'] ?? ''); ?>" data-program="<?php echo htmlspecialchars($u['program'] ?? ''); ?>" data-year-level="<?php echo htmlspecialchars($u['year_level'] ?? ''); ?>" data-username="<?php echo htmlspecialchars($u['username']); ?>" data-street="<?php echo htmlspecialchars($u['street'] ?? ''); ?>" data-barangay="<?php echo htmlspecialchars($u['barangay'] ?? ''); ?>" data-city="<?php echo htmlspecialchars($u['city_municipality'] ?? ''); ?>" data-province="<?php echo htmlspecialchars($u['province'] ?? ''); ?>" data-country="<?php echo htmlspecialchars($u['country'] ?? ''); ?>" data-zip="<?php echo htmlspecialchars($u['zip_code'] ?? ''); ?>" data-approval="<?php echo htmlspecialchars($u['approval_status'] ?? ''); ?>" data-active="<?php echo (int)($u['is_active'] ?? 1); ?>" data-created="<?php echo htmlspecialchars($u['created_at']); ?>" data-updated="<?php echo htmlspecialchars($u['updated_at'] ?? ''); ?>" data-security-has="<?php echo (int)($u['has_security_questions'] ?? 0); ?>" data-security-updated="<?php echo htmlspecialchars($u['security_updated'] ?? ''); ?>" data-security-created="<?php echo htmlspecialchars($u['security_created'] ?? ''); ?>" data-logged-in="<?php echo (int)($u['has_logged_in'] ?? 0); ?>" data-account-status="<?php echo htmlspecialchars($acctStatus['label']); ?>" data-account-status-badge="<?php echo htmlspecialchars($acctStatus['badge']); ?>">
                                             <td><?php echo htmlspecialchars($u['user_id']); ?></td>
                                             <td>
                                                 <div class="user-cell">
@@ -1037,7 +1191,7 @@ function statusClass($active) {
                                                 </div>
                                             </td>
                                             <td><?php echo htmlspecialchars($u['email']); ?></td>
-                                            <td><span class="role-text <?php echo roleTextClass($u['role']); ?>"><?php echo htmlspecialchars($u['role']); ?></span></td>
+                                            <td><span class="role-text <?php echo roleTextClass($u['role']); ?>"><?php echo in_array($u['role'], ['User', 'Student'], true) ? 'Student' : htmlspecialchars($u['role']); ?></span></td>
                                             <td>
                                                 <div class="status-cell">
                                                     <span class="status-pill <?php echo htmlspecialchars($acctStatus['pill']); ?>"><?php echo htmlspecialchars($acctStatus['label']); ?></span>
@@ -1055,17 +1209,19 @@ function statusClass($active) {
                                                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
                                                                 View
                                                             </button>
-                                                            <?php if (!isProtectedInactiveSuperAdmin($u, $userId)): ?>
+                                                            <?php if (!$isStaging && !isProtectedInactiveSuperAdmin($u, $userId) && !($u['role'] === 'SuperAdmin' && (int)$u['is_blocked'] === 1)): ?>
                                                             <button type="button" class="row-menu-item" role="menuitem" onclick="openEditModal(getMenuRow(this))">
                                                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
                                                                 Edit
                                                             </button>
                                                             <?php endif; ?>
+                                                            <?php if (!$isStaging && (int)($u['is_blocked'] ?? 0) === 0): ?>
                                                             <button type="button" class="row-menu-item" role="menuitem" onclick="openResetPasswordModal(getMenuRow(this))">
                                                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path><circle cx="12" cy="16" r="1"></circle></svg>
                                                                 Reset Password
                                                             </button>
-                                                            <?php if ($acctStatus['label'] === 'Awaiting First Login'): ?>
+                                                            <?php endif; ?>
+                                                            <?php if (($acctStatus['label'] === 'Awaiting First Login' || ($acctStatus['label'] === 'Incomplete' && (int)($u['must_change_password'] ?? 0) === 1)) && ($u['role'] === 'User' || !empty($u['needs_setup_link_to_login']))): ?>
                                                             <button type="button" class="row-menu-item" role="menuitem" onclick="document.getElementById('resend-setup-user-id').value='<?php echo (int)$u['id']; ?>'; document.getElementById('resend-setup-form').submit();">
                                                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"></path><path d="M22 2L11 13"></path><path d="M22 2l-7 20-4-9-9-4 20-7z"></path></svg>
                                                                 Resend setup link
@@ -1091,21 +1247,21 @@ function statusClass($active) {
                                                             <?php
                                                                 $isBlockedStatus = (int)($u['is_blocked'] ?? 0) === 1;
                                                             ?>
-                                                            <?php if (!$isBlockedStatus): ?>
+                                                            <?php if (!$isBlockedStatus && !$isStaging): ?>
                                                             <button type="button" class="row-menu-item" role="menuitem" onclick="openBlockModal(<?php echo (int)$u['id']; ?>, '<?php echo htmlspecialchars(addslashes(fullName($u))); ?>', '<?php echo htmlspecialchars(addslashes($u['username'])); ?>')">
                                                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>
                                                                 Block
                                                             </button>
-                                                            <?php else: ?>
+                                                            <?php elseif ($isBlockedStatus): ?>
                                                             <button type="button" class="row-menu-item" role="menuitem" onclick="openUnblockModal(<?php echo (int)$u['id']; ?>, '<?php echo htmlspecialchars(addslashes(fullName($u))); ?>', '<?php echo htmlspecialchars(addslashes($u['username'])); ?>', '<?php echo htmlspecialchars(addslashes($u['role'])); ?>')">
                                                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path></svg>
                                                                 Unblock
                                                             </button>
                                                             <?php endif; ?>
                                                             <?php endif; ?>
-                                                            <?php if ($u['role'] !== 'SuperAdmin'): ?>
+                                                            <?php if ((int)$u['id'] !== $userId && !($u['role'] === 'SuperAdmin' && (int)($u['is_superadmin_active'] ?? 0) === 1)): ?>
                                                             <div class="row-menu-sep" aria-hidden="true"></div>
-                                                            <button type="button" class="row-menu-item row-menu-item-danger" role="menuitem" onclick="openDeleteModal(<?php echo (int)$u['id']; ?>, '<?php echo htmlspecialchars(addslashes(fullName($u))); ?>', '<?php echo htmlspecialchars(addslashes($u['username'])); ?>')">
+                                                            <button type="button" class="row-menu-item row-menu-item-danger" role="menuitem" onclick="openDeleteModal(<?php echo (int)$u['id']; ?>, '<?php echo htmlspecialchars(addslashes(fullName($u))); ?>', '<?php echo htmlspecialchars(addslashes($u['username'])); ?>', '<?php echo htmlspecialchars(addslashes($u['role'])); ?>')">
                                                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"></path></svg>
                                                                 Delete
                                                             </button>
@@ -1148,7 +1304,7 @@ function statusClass($active) {
                         <option value="Admin">Admin</option>
                         <option value="SuperAdmin">Superadmin</option>
                     </select>
-                    <p class="privilege-role-hint" id="privilege-role-hint">Admin accounts use the permissions below. Superadmin becomes the only Active Super Admin.</p>
+                    <p class="privilege-role-hint" id="privilege-role-hint">A Super Admin can use the portal when the exclusive session is free.</p>
                 </div>
                 <div class="privilege-section-head" id="privilege-checks-head">
                     <span class="privilege-section-title">Permission Effects</span>
@@ -1184,35 +1340,22 @@ function statusClass($active) {
         </div>
     </div>
 
-    <!-- SUPERADMIN UNBLOCK WARNING -->
-    <div class="confirm-overlay" id="superadmin-unblock-warn-modal" aria-hidden="true">
-        <div class="confirm-card" role="dialog" aria-modal="true" aria-labelledby="sa-unblock-warn-title">
-            <div class="confirm-icon reject-icon">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
-            </div>
-            <h3 class="confirm-title" id="sa-unblock-warn-title">Warning</h3>
-            <p class="confirm-text">If you unblock Superadmin <strong id="sa-unblock-warn-name"></strong> (<span id="sa-unblock-warn-user"></span>), <span class="warn-blocked-text">your Superadmin account will be blocked</span> and you will be logged out. Both accounts stay Superadmin. Only one Superadmin can be active.</p>
-            <div class="confirm-actions">
-                <button type="button" class="confirm-btn confirm-cancel" id="sa-unblock-warn-cancel">Cancel</button>
-                <button type="button" class="confirm-btn confirm-reject" id="sa-unblock-warn-continue">Continue</button>
-            </div>
-        </div>
-    </div>
-
     <!-- SUPERADMIN TRANSFER WARNING -->
     <div class="confirm-overlay" id="superadmin-transfer-modal" aria-hidden="true">
         <div class="confirm-card" role="dialog" aria-modal="true">
             <div class="confirm-icon reject-icon">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
             </div>
-            <h3 class="confirm-title">Transfer Active Super Admin</h3>
-            <p class="confirm-text"><strong id="sa-transfer-target-name">This Super Admin</strong> will become the Active Super Admin. <strong><?php echo $displayName; ?></strong> will automatically become Inactive. Do you want to continue?</p>
+            <h3 class="confirm-title">Promote to Super Admin</h3>
+            <p class="confirm-text"><strong id="sa-transfer-target-name">This Admin</strong> will become a Super Admin. They can sign in when the exclusive session is free. Do you want to continue?</p>
             <div class="confirm-actions">
                 <button type="button" class="confirm-btn confirm-cancel" id="superadmin-transfer-cancel">Cancel</button>
                 <button type="button" class="confirm-btn confirm-ok" id="superadmin-transfer-continue">Continue</button>
             </div>
         </div>
     </div>
+
+    <?php require __DIR__ . '/../shared/temporary_credentials_modal.php'; ?>
 
     <!-- BLOCK CONFIRM MODAL -->
     <div class="confirm-overlay" id="block-modal" aria-hidden="true">
@@ -1239,14 +1382,27 @@ function statusClass($active) {
             <div class="confirm-icon">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path></svg>
             </div>
-            <h3 class="confirm-title">Unblock User</h3>
+            <h3 class="confirm-title" id="unblock-title">Unblock User</h3>
             <p class="confirm-text">Are you sure you want to unblock <strong id="unblock-name"></strong> (<span id="unblock-user"></span>)?</p>
+            <div class="unblock-role-options" id="unblock-role-options" hidden>
+                <p>Choose the role this account will have after unblocking:</p>
+                <label class="unblock-role-option" id="unblock-superadmin-option">
+                    <input type="radio" name="unblock_role" value="SuperAdmin" form="unblock-form">
+                    <span><strong>Unblock as Super Admin</strong><small>Restore the former role. They can sign in when the exclusive session is free.</small></span>
+                </label>
+                <label class="unblock-role-option">
+                    <input type="radio" name="unblock_role" value="Admin" form="unblock-form">
+                    <span><strong>Unblock as Admin</strong><small>They can be promoted to Super Admin later if a slot opens.</small></span>
+                </label>
+                <p class="unblock-role-note" id="unblock-role-note" hidden>Both Super Admin slots are occupied. Restore the account as Admin or free a slot first.</p>
+                <p class="unblock-role-error" id="unblock-role-error" role="alert" hidden>Choose a role before continuing.</p>
+            </div>
             <div class="confirm-actions">
                 <button type="button" class="confirm-btn confirm-cancel" id="unblock-cancel">Cancel</button>
                 <form method="POST" action="Users_management.php" id="unblock-form" style="display:inline;">
                     <input type="hidden" name="action" value="unblock">
                     <input type="hidden" name="user_id" id="unblock-target" value="">
-                    <button type="button" class="confirm-btn confirm-ok" onclick="requirePassword('unblock-form')">Unblock</button>
+                    <button type="button" class="confirm-btn confirm-ok" onclick="confirmUnblockChoice()">Unblock</button>
                 </form>
             </div>
         </div>
@@ -1254,18 +1410,20 @@ function statusClass($active) {
 
     <!-- DELETE CONFIRM MODAL -->
     <div class="confirm-overlay" id="delete-modal" aria-hidden="true">
-        <div class="confirm-card" role="dialog" aria-modal="true">
+        <div class="confirm-card superadmin-delete-card" role="dialog" aria-modal="true">
             <div class="confirm-icon reject-icon">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-2 14a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"></path></svg>
             </div>
-            <h3 class="confirm-title">Delete User</h3>
+            <h3 class="confirm-title" id="delete-title">Delete User</h3>
             <p class="confirm-text">Are you sure you want to permanently delete <strong id="delete-name"></strong> (<span id="delete-user"></span>)? This action cannot be undone.</p>
+            <?php $reasonInputId = 'delete-user-reason'; $reasonFormId = 'delete-form'; include __DIR__ . '/../shared/superadmin_deletion_reason_field.php'; ?>
             <div class="confirm-actions">
                 <button type="button" class="confirm-btn confirm-cancel" id="delete-cancel">Cancel</button>
-                <form method="POST" action="Users_management.php" id="delete-form" style="display:inline;">
+                <form method="POST" action="Users_management.php" id="delete-form" data-password-intent="delete_account" data-password-target-field="user_id" style="display:inline;">
                     <input type="hidden" name="action" value="delete">
                     <input type="hidden" name="user_id" id="delete-target" value="">
-                    <button type="button" class="confirm-btn confirm-reject" onclick="requirePassword('delete-form')">Delete</button>
+                    <input type="hidden" name="password_proof" data-password-proof value="">
+                    <button type="button" class="confirm-btn confirm-reject" onclick="confirmSuperAdminDeletion('delete-form', true)">Delete</button>
                 </form>
             </div>
         </div>
@@ -1448,10 +1606,6 @@ function statusClass($active) {
                     <h4 class="view-section-title">School Information</h4>
                     <div class="view-school-grid">
                         <div class="view-field">
-                            <span class="view-label">RFID UID</span>
-                            <span class="view-value" id="view-rfid"></span>
-                        </div>
-                        <div class="view-field">
                             <span class="view-label">Year</span>
                             <span class="view-value" id="view-year"></span>
                         </div>
@@ -1478,7 +1632,7 @@ function statusClass($active) {
             <div class="view-header">
                 <h3 class="view-title">Edit Information</h3>
             </div>
-            <form method="POST" action="Users_management.php" id="edit-form">
+            <form method="POST" action="Users_management.php" id="edit-form" novalidate>
                 <input type="hidden" name="action" value="edit">
                 <input type="hidden" name="edit_id" id="edit-id" value="">
                 <div class="view-body">
@@ -1495,7 +1649,7 @@ function statusClass($active) {
                                     <select class="view-input" id="edit-role-display" name="edit_role">
                                         <option value="SuperAdmin">SuperAdmin</option>
                                         <option value="Admin">Admin</option>
-                                        <option value="User">User</option>
+                                        <option value="User">Student</option>
                                     </select>
                                 </div>
                                 <div class="view-field">
@@ -1505,10 +1659,6 @@ function statusClass($active) {
                                 <div class="view-field">
                                     <label class="view-label" for="edit-email">Email</label>
                                     <input type="email" class="view-input" id="edit-email" name="edit_email" required>
-                                </div>
-                                <div class="view-field">
-                                    <label class="view-label" for="edit-rfid-uid">RFID UID</label>
-                                    <input type="text" class="view-input" id="edit-rfid-uid" name="edit_rfid_uid" maxlength="20" autocomplete="off" placeholder="Scan or enter RFID UID">
                                 </div>
                             </div>
                         </div>
@@ -1618,7 +1768,11 @@ function statusClass($active) {
     </script>
     <script src="../../javascript/shared/notifications.js?v=1.2"></script>
     <script type="application/json" id="school-catalog"><?php echo json_encode(attendanceSchoolCatalog(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?></script>
-    <script src="../../javascript/SuperAdmin/Users_management.js?v=5.8"></script>
+    <script src="../../javascript/SuperAdmin/Users_management.js?v=5.20"></script>
+    <script src="../../javascript/shared/deletion_reason.js?v=1.0"></script>
+    <script src="../../javascript/shared/superadmin_deletion_reason.js?v=1"></script>
+    <script src="../../javascript/shared/user_edit_validation.js?v=2"></script>
     <script src="../../javascript/shared_row_menu.js?v=1.0"></script>
+    <script src="../../javascript/shared/temporary_credentials.js?v=1"></script>
 </body>
 </html>

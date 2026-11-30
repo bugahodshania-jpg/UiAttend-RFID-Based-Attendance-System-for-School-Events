@@ -169,33 +169,35 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     }
     mysqli_stmt_close($stmt_addr);
 
-    $schoolOk = false;
-    $photoFinal = function_exists('finalizeUserPhoto')
-        ? finalizeUserPhoto($pending['photo_path'] ?? '', $publicUserId)
-        : '';
-    $schoolPayload = [
-        'rfid_uid' => $pending['rfid_uid'] ?? '',
-        'college' => $pending['college'] ?? '',
-        'program' => $pending['program'] ?? '',
-        'year_level' => $pending['year_level'] ?? '',
-        'photo_path' => $photoFinal,
-    ];
-    $schoolValid = function_exists('validateSchoolInfo')
-        ? validateSchoolInfo($connect, $schoolPayload, false)
-        : ['ok' => false];
-    if (!empty($schoolValid['ok']) && $photoFinal !== '' && function_exists('insertUserSchoolInfo')) {
-        $schoolOk = insertUserSchoolInfo($connect, $user_db_id, [
-            'rfid_uid' => $schoolValid['data']['rfid_uid'],
-            'college' => $schoolValid['data']['college'],
-            'program' => $schoolValid['data']['program'],
-            'year_level' => $schoolValid['data']['year_level'],
+    // Registrations started before the school step was removed still keep their submitted details.
+    $schoolOk = true;
+    if (array_key_exists('rfid_uid', $pending)) {
+        $photoFinal = function_exists('finalizeUserPhoto')
+            ? finalizeUserPhoto($pending['photo_path'] ?? '', $publicUserId)
+            : '';
+        $schoolPayload = [
+            'rfid_uid' => $pending['rfid_uid'] ?? '',
+            'college' => $pending['college'] ?? '',
+            'program' => $pending['program'] ?? '',
+            'year_level' => $pending['year_level'] ?? '',
             'photo_path' => $photoFinal,
-        ]);
-    }
-    if (!$schoolOk) {
-        mysqli_rollback($connect);
-        header('Location: ' . $securityQuestionsPage . '?error=school');
-        exit();
+        ];
+        $schoolValid = function_exists('validateSchoolInfo')
+            ? validateSchoolInfo($connect, $schoolPayload, false)
+            : ['ok' => false];
+        $schoolOk = !empty($schoolValid['ok']) && $photoFinal !== '' && function_exists('insertUserSchoolInfo')
+            && insertUserSchoolInfo($connect, $user_db_id, [
+                'rfid_uid' => $schoolValid['data']['rfid_uid'],
+                'college' => $schoolValid['data']['college'],
+                'program' => $schoolValid['data']['program'],
+                'year_level' => $schoolValid['data']['year_level'],
+                'photo_path' => $photoFinal,
+            ]);
+        if (!$schoolOk) {
+            mysqli_rollback($connect);
+            header('Location: ' . $securityQuestionsPage . '?error=school');
+            exit();
+        }
     }
 
     $sql_sq = "INSERT INTO user_security_questions (user_id, q1, a1, q2, a2, q3, a3) VALUES (?, ?, ?, ?, ?, ?, ?)";
@@ -270,7 +272,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             <div class="auth-container" style="grid-template-columns: 1fr; max-width: 1200px;">
                 <div class="signin-card" style="max-width: 100%;">
 
-                    <form action="" method="POST" autocomplete="off" novalidate id="sqForm">
+                    <form action="" method="POST" autocomplete="off" novalidate id="sqForm" data-registration-username="<?php echo htmlspecialchars((string)($pending['username'] ?? ''), ENT_QUOTES, 'UTF-8'); ?>">
 
                         <!-- Wizard Header -->
                         <div class="wizard-header">
@@ -283,28 +285,6 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
                             </div>
                             <?php if (!empty($isOnboardingSetup)): ?>
                             <?php echo renderAccountSetupStepper(accountSetupStepNumber('security')); ?>
-                            <?php elseif (!empty($allowPendingRegistration) && empty($isAuthenticatedSetup)): ?>
-                            <div class="stepper stepper-4" id="stepper">
-                                <div class="stepper-item completed" data-step="1">
-                                    <div class="stepper-circle">1</div>
-                                    <span class="stepper-label">Personal Info & Address</span>
-                                </div>
-                                <div class="stepper-line completed"></div>
-                                <div class="stepper-item completed" data-step="2">
-                                    <div class="stepper-circle">2</div>
-                                    <span class="stepper-label">School Information</span>
-                                </div>
-                                <div class="stepper-line completed"></div>
-                                <div class="stepper-item completed" data-step="3">
-                                    <div class="stepper-circle">3</div>
-                                    <span class="stepper-label">Create Account</span>
-                                </div>
-                                <div class="stepper-line completed"></div>
-                                <div class="stepper-item active" data-step="4">
-                                    <div class="stepper-circle">4</div>
-                                    <span class="stepper-label">Security Questions</span>
-                                </div>
-                            </div>
                             <?php else: ?>
                             <div class="stepper" id="stepper">
                                 <div class="stepper-item completed" data-step="1">
@@ -433,7 +413,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
                                 <i class="fa-solid fa-arrow-right-from-bracket"></i> Sign Out
                             </a>
                             <?php endif; ?>
-                            <span class="step-indicator"><?php echo (!empty($allowPendingRegistration) && empty($isAuthenticatedSetup) && empty($isOnboardingSetup)) ? 'Step 4 of 4' : accountSetupStepIndicator('security'); ?></span>
+                            <span class="step-indicator"><?php echo (!empty($allowPendingRegistration) && empty($isAuthenticatedSetup) && empty($isOnboardingSetup)) ? 'Step 3 of 3' : accountSetupStepIndicator('security'); ?></span>
                             <div class="wizard-nav">
                                 <button type="submit" name="submit" class="btn-create">
                                     <i class="fa-solid fa-check"></i> <?php echo htmlspecialchars($securityQuestionsSubmitLabel); ?>
@@ -447,6 +427,9 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
         </main>
     </div>
   <script src="../javascript/sq.js"></script>
+  <?php if (!empty($allowPendingRegistration) && empty($isAuthenticatedSetup) && empty($isOnboardingSetup)): ?>
+  <script src="../javascript/shared/public_registration_draft.js?v=2"></script>
+  <?php endif; ?>
   <script src="../javascript/routing.js"></script>
   <?php if (!empty($isOnboardingSetup) && empty($_SESSION['setup_link_flow'])): ?>
   <script src="../javascript/shared/first_login_return_otp.js?v=1"></script>

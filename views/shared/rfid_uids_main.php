@@ -8,7 +8,7 @@ if ($rfidUpdated === 'rfid_taken') {
 } elseif ($rfidUpdated === 'rfid') {
     $rfidUpdatedMessage = 'RFID UID must be 8–20 letters or numbers, with no spaces.';
 } elseif ($rfidUpdated === 'scope') {
-    $rfidUpdatedMessage = 'That account is outside your student scope.';
+    $rfidUpdatedMessage = 'That account cannot be updated from this list.';
 } elseif ($rfidUpdated !== '' && $rfidUpdated !== 'success') {
     $rfidUpdatedMessage = 'The RFID UID could not be saved.';
 }
@@ -48,13 +48,25 @@ if ($rfidUpdated === 'rfid_taken') {
                 <h3>User RFID UIDs</h3>
                 <p>Each UID is stored in the user school record and used when a card is tapped.</p>
             </div>
+            <?php if (!empty($showScannedUids)): ?>
+            <button type="button" class="btn-add-schedule" id="open-scanned-uid">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 7V5a2 2 0 0 1 2-2h2"></path>
+                    <path d="M16 3h2a2 2 0 0 1 2 2v2"></path>
+                    <path d="M20 17v2a2 2 0 0 1-2 2h-2"></path>
+                    <path d="M8 21H6a2 2 0 0 1-2-2v-2"></path>
+                    <line x1="7" y1="12" x2="17" y2="12"></line>
+                </svg>
+                Scanned UID
+            </button>
+            <?php endif; ?>
         </div>
 
         <div class="records-filter-row">
             <label class="records-filter-field records-search-field" for="rfid-user-search">
                 <div class="records-search-wrap">
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-                    <input type="search" id="rfid-user-search" placeholder="Search name, user ID, or UID" autocomplete="off" aria-label="Search RFID UIDs">
+                    <input type="search" readonly onpointerdown="this.readOnly=false" onkeydown="this.readOnly=false" id="rfid-user-search" placeholder="Search name, user ID, or UID" autocomplete="off" spellcheck="false" autocapitalize="off" aria-label="Search RFID UIDs">
                 </div>
             </label>
         </div>
@@ -127,6 +139,67 @@ if ($rfidUpdated === 'rfid_taken') {
         <div class="pagination" id="rfid-pagination"></div>
     </div>
 </section>
+
+<?php if (!empty($showScannedUids)): ?>
+<div class="confirm-overlay scanned-uid-modal" id="scanned-uid-modal" aria-hidden="true">
+    <div class="confirm-card schedule-card" role="dialog" aria-modal="true" aria-labelledby="scanned-uid-title">
+        <div class="schedule-modal-head">
+            <h3 id="scanned-uid-title">Scanned UID</h3>
+            <p>Cards tapped on the reader that are not enrolled yet.</p>
+        </div>
+        <div class="schedule-view-body">
+            <div class="records-filter-row">
+                <label class="records-filter-field records-search-field" for="scanned-uid-search">
+                    <div class="records-search-wrap">
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+                        <input type="search" readonly onpointerdown="this.readOnly=false" onkeydown="this.readOnly=false" id="scanned-uid-search" placeholder="Search UID" autocomplete="off" spellcheck="false" autocapitalize="off" aria-label="Search scanned UIDs">
+                    </div>
+                </label>
+            </div>
+            <div class="table-wrap">
+                <table class="dash-table records-table" id="scanned-uids-table">
+                    <thead>
+                        <tr>
+                            <th>RFID UID</th>
+                            <th>First scanned</th>
+                            <th>Last scanned</th>
+                            <th>Scans</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php if (empty($scannedUidRows)): ?>
+                            <tr class="records-empty-row" data-empty="1">
+                                <td colspan="4" class="empty-state">No unregistered cards have been scanned yet.</td>
+                            </tr>
+                        <?php else: ?>
+                            <?php foreach ($scannedUidRows as $row): ?>
+                                <?php
+                                    $uid = trim((string)($row['rfid_uid'] ?? ''));
+                                    $first = strtotime((string)($row['first_scanned_at'] ?? ''));
+                                    $last = strtotime((string)($row['last_scanned_at'] ?? ''));
+                                ?>
+                                <tr data-search="<?php echo htmlspecialchars(strtolower($uid)); ?>">
+                                    <td><?php echo htmlspecialchars($uid); ?></td>
+                                    <td><?php echo $first ? htmlspecialchars(date('M j, Y g:i A', $first)) : '—'; ?></td>
+                                    <td><?php echo $last ? htmlspecialchars(date('M j, Y g:i A', $last)) : '—'; ?></td>
+                                    <td><?php echo (int)($row['scan_count'] ?? 0); ?></td>
+                                </tr>
+                            <?php endforeach; ?>
+                            <tr class="records-empty-row" data-empty="1" hidden>
+                                <td colspan="4" class="empty-state">No scanned UID matches this search.</td>
+                            </tr>
+                        <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+            <div class="pagination" id="scanned-pagination"></div>
+            <div class="confirm-actions">
+                <button type="button" class="confirm-btn confirm-cancel" id="scanned-uid-close">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
 
 <div class="confirm-overlay" id="rfid-view-modal" aria-hidden="true">
     <div class="confirm-card schedule-card" role="dialog" aria-modal="true" aria-labelledby="rfid-view-title">

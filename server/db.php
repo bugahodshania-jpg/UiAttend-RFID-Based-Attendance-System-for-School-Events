@@ -1,7 +1,9 @@
 <?php
 date_default_timezone_set('Asia/Manila');
 require_once __DIR__ . '/organization_access.php';
+require_once __DIR__ . '/superadmin_roles.php';
 require_once __DIR__ . '/activity.php';
+require_once __DIR__ . '/system_log.php';
 require_once __DIR__ . '/email_validation.php';
 
 $host = getenv('UIATTEND_DB_HOST') ?: '127.0.0.1';
@@ -172,6 +174,10 @@ try {
 } catch (Throwable $e) {
 }
 
+if ($connect && function_exists('moveSystemActivitiesIntoSystemLogs')) {
+    moveSystemActivitiesIntoSystemLogs($connect);
+}
+
 try {
     $drTblCheck = @mysqli_query($connect, "SHOW TABLES LIKE 'delete_requests'");
     $drTblExists = $drTblCheck && @mysqli_num_rows($drTblCheck) > 0;
@@ -321,6 +327,15 @@ try {
 
 @file_put_contents($migrationFlagFile, date('Y-m-d H:i:s'));
 } // end migrations block
+
+// Keep evidence available for new requests even when the original migration flag exists.
+@mysqli_query($connect, "CREATE TABLE IF NOT EXISTS delete_request_proofs (
+    request_id INT NOT NULL PRIMARY KEY,
+    file_name VARCHAR(64) NOT NULL,
+    mime_type VARCHAR(50) NOT NULL,
+    original_name VARCHAR(255) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+)");
 
 $userIdSeqFlag = __DIR__ . '/.user_id_seq_2026';
 if (!file_exists($userIdSeqFlag) && $connect) {
@@ -1179,11 +1194,11 @@ function countUnblockedInactiveSuperAdmins($connect) {
 }
 
 function canAddSuperAdminAccount($connect) {
-    return countUnblockedInactiveSuperAdmins($connect) < 1;
+    return $connect && countUnblockedSuperAdmins($connect) < 2;
 }
 
 function superAdminSlotFilledMessage() {
-    return 'You already have the maximum of two Super Admin accounts: one Active and one Inactive. A new Super Admin cannot be added. A Blocked Super Admin does not free an Inactive account slot.';
+    return 'Both Super Admin slots are occupied. A new Super Admin cannot be added.';
 }
 
 function excludeRoleFromList(array $roles, $role) {
@@ -1289,38 +1304,7 @@ function ensureSuperAdminActiveColumn($connect) {
         @mysqli_query($connect, "ALTER TABLE users ADD COLUMN is_superadmin_active TINYINT(1) NOT NULL DEFAULT 0 AFTER is_blocked");
     }
 
-    $activeRes = @mysqli_query($connect, "SELECT id FROM users WHERE role = 'SuperAdmin' AND is_superadmin_active = 1 ORDER BY (is_blocked = 0) DESC, id ASC");
-    $activeIds = [];
-    while ($activeRes && $activeRow = @mysqli_fetch_assoc($activeRes)) {
-        $activeIds[] = (int)($activeRow['id'] ?? 0);
-    }
-    if (is_resource($activeRes) || (is_object($activeRes) && $activeRes instanceof mysqli_result)) {
-        @mysqli_free_result($activeRes);
-    }
-    $activeIds = array_values(array_filter($activeIds));
-    if (count($activeIds) > 1) {
-        $keepId = $activeIds[0];
-        @mysqli_query($connect, "UPDATE users SET is_superadmin_active = 0 WHERE role = 'SuperAdmin' AND id <> " . (int)$keepId);
-        return;
-    }
-    if (count($activeIds) === 1) return;
-
-    $pickRes = @mysqli_query($connect, "SELECT id FROM users WHERE role = 'SuperAdmin' ORDER BY (is_blocked = 0) DESC, id ASC LIMIT 1");
-    $pickId = 0;
-    if ($pickRes && $pickRow = @mysqli_fetch_assoc($pickRes)) {
-        $pickId = (int)$pickRow['id'];
-    }
-    if (is_resource($pickRes) || (is_object($pickRes) && $pickRes instanceof mysqli_result)) {
-        @mysqli_free_result($pickRes);
-    }
-    if ($pickId > 0) {
-        @mysqli_query($connect, "UPDATE users SET is_superadmin_active = 0 WHERE role = 'SuperAdmin'");
-        if ($stmt = @mysqli_prepare($connect, "UPDATE users SET is_superadmin_active = 1, is_blocked = 0, is_active = 1 WHERE id = ? LIMIT 1")) {
-            @mysqli_stmt_bind_param($stmt, 'i', $pickId);
-            @mysqli_stmt_execute($stmt);
-            @mysqli_stmt_close($stmt);
-        }
-    }
+    // Active is owned by the live exclusive session, never assigned at startup.
 }
 
 function invalidateUserLoginSessions($connect, $userId) {
@@ -1333,118 +1317,40 @@ function invalidateUserLoginSessions($connect, $userId) {
     }
 }
 
-function switchActiveSuperAdmin($connect, $newUserId) {
+function promoteAdminToSuperAdmin($connect, $newUserId) {
     $newUserId = (int)$newUserId;
     if (!$connect || $newUserId <= 0) return false;
 
-    $role = '';
-    $blocked = 1;
-    if ($stmt = @mysqli_prepare($connect, "SELECT role, IFNULL(is_blocked, 0) AS is_blocked FROM users WHERE id = ? LIMIT 1")) {
-        @mysqli_stmt_bind_param($stmt, 'i', $newUserId);
-        @mysqli_stmt_execute($stmt);
-        $res = @mysqli_stmt_get_result($stmt);
-        if ($res && $row = @mysqli_fetch_assoc($res)) {
-            $role = (string)($row['role'] ?? '');
-            $blocked = (int)($row['is_blocked'] ?? 1);
-        }
-        @mysqli_stmt_close($stmt);
-    }
-    if ($role !== 'SuperAdmin' || $blocked === 1) return false;
-
     if (!@mysqli_begin_transaction($connect)) return false;
-
-    $prevIds = [];
-    $prevRes = @mysqli_query($connect, "SELECT id FROM users WHERE role = 'SuperAdmin' AND is_superadmin_active = 1 AND id <> " . $newUserId);
-    while ($prevRes && $prevRow = @mysqli_fetch_assoc($prevRes)) {
-        $prevIds[] = (int)$prevRow['id'];
-    }
-    if (is_resource($prevRes) || (is_object($prevRes) && $prevRes instanceof mysqli_result)) {
-        @mysqli_free_result($prevRes);
-    }
-
-    $okPrev = @mysqli_query($connect, "UPDATE users SET is_superadmin_active = 0 WHERE role = 'SuperAdmin' AND id <> " . $newUserId);
-    $okNew = false;
-    if ($stmt = @mysqli_prepare($connect, "UPDATE users SET is_superadmin_active = 1, is_blocked = 0, is_active = 1 WHERE id = ? AND role = 'SuperAdmin' AND IFNULL(is_blocked, 0) = 0 LIMIT 1")) {
-        @mysqli_stmt_bind_param($stmt, 'i', $newUserId);
-        $okNew = @mysqli_stmt_execute($stmt) && @mysqli_stmt_affected_rows($stmt) > 0;
-        @mysqli_stmt_close($stmt);
-    }
-
-    if (!$okPrev || !$okNew) {
+    $res = @mysqli_query($connect, "SELECT id FROM users WHERE role = 'SuperAdmin' AND is_blocked = 0 ORDER BY id FOR UPDATE");
+    if (!$res || @mysqli_num_rows($res) >= 2) {
+        if ($res instanceof mysqli_result) @mysqli_free_result($res);
         @mysqli_rollback($connect);
         return false;
     }
-
-    if (!@mysqli_commit($connect)) {
+    @mysqli_free_result($res);
+    $stmt = @mysqli_prepare($connect, "UPDATE users SET role = 'SuperAdmin', is_superadmin_active = 0
+        WHERE id = ? AND role = 'Admin' AND is_active = 1 AND is_blocked = 0 AND approval_status = 'Approved' LIMIT 1");
+    $ok = false;
+    if ($stmt) {
+        @mysqli_stmt_bind_param($stmt, 'i', $newUserId);
+        $ok = @mysqli_stmt_execute($stmt) && @mysqli_stmt_affected_rows($stmt) === 1;
+        @mysqli_stmt_close($stmt);
+    }
+    if (!$ok) {
         @mysqli_rollback($connect);
         return false;
     }
-
-    foreach ($prevIds as $prevId) {
-        invalidateUserLoginSessions($connect, $prevId);
-    }
-    markStoredNotificationsReadByType($connect, 'superadmin_awaiting_privileges', $newUserId);
-    return true;
-}
-
-function transferActiveSuperAdmin($connect, $newUserId) {
-    $newUserId = (int)$newUserId;
-    if (!$connect || $newUserId <= 0) return false;
-
-    $role = '';
-    $blocked = 1;
-    if ($stmt = @mysqli_prepare($connect, "SELECT role, IFNULL(is_blocked, 0) AS is_blocked FROM users WHERE id = ? LIMIT 1")) {
-        @mysqli_stmt_bind_param($stmt, 'i', $newUserId);
-        @mysqli_stmt_execute($stmt);
-        $res = @mysqli_stmt_get_result($stmt);
-        if ($res && $row = @mysqli_fetch_assoc($res)) {
-            $role = (string)($row['role'] ?? '');
-            $blocked = (int)($row['is_blocked'] ?? 1);
-        }
-        @mysqli_stmt_close($stmt);
-    }
-    if ($role !== 'Admin' && $role !== 'SuperAdmin') return false;
-    if ($blocked === 1) return false;
-
-    if (!@mysqli_begin_transaction($connect)) return false;
-
-    $prevIds = [];
-    $prevRes = @mysqli_query($connect, "SELECT id FROM users WHERE role = 'SuperAdmin' AND is_superadmin_active = 1 AND id <> " . $newUserId);
-    while ($prevRes && $prevRow = @mysqli_fetch_assoc($prevRes)) {
-        $prevIds[] = (int)$prevRow['id'];
-    }
-    if (is_resource($prevRes) || (is_object($prevRes) && $prevRes instanceof mysqli_result)) {
-        @mysqli_free_result($prevRes);
-    }
-
-    $okPrev = @mysqli_query($connect, "UPDATE users SET is_superadmin_active = 0 WHERE role = 'SuperAdmin' AND id <> " . $newUserId);
-    $okNew = false;
-    if ($stmt = @mysqli_prepare($connect, "UPDATE users SET role = 'SuperAdmin', is_superadmin_active = 1, is_blocked = 0, is_active = 1 WHERE id = ? AND IFNULL(is_blocked, 0) = 0 LIMIT 1")) {
-        @mysqli_stmt_bind_param($stmt, 'i', $newUserId);
-        $okNew = @mysqli_stmt_execute($stmt) && @mysqli_stmt_affected_rows($stmt) > 0;
-        @mysqli_stmt_close($stmt);
-    }
-
-    if (!$okPrev || !$okNew) {
-        @mysqli_rollback($connect);
-        return false;
-    }
-
     if ($stmt = @mysqli_prepare($connect, "DELETE FROM admin_privileges WHERE user_id = ?")) {
         @mysqli_stmt_bind_param($stmt, 'i', $newUserId);
         @mysqli_stmt_execute($stmt);
         @mysqli_stmt_close($stmt);
     }
-
     if (!@mysqli_commit($connect)) {
         @mysqli_rollback($connect);
         return false;
     }
-
-    foreach ($prevIds as $prevId) {
-        invalidateUserLoginSessions($connect, $prevId);
-    }
-    markStoredNotificationsReadByType($connect, 'superadmin_awaiting_privileges', $newUserId);
+    invalidateUserLoginSessions($connect, $newUserId);
     return true;
 }
 
@@ -1534,7 +1440,7 @@ function notifySuperAdminAwaitingPrivileges($connect, $actorUserId) {
     $name = trim($firstName . ' ' . $lastName);
     if ($name === '') $name = $username !== '' ? $username : 'Superadmin';
     $title = 'SuperAdmin waiting for privileges';
-    $message = 'SuperAdmin ' . $name . ' (@' . $username . ') completed account details and is Inactive until you transfer Active Super Admin privileges.';
+    $message = 'Super Admin ' . $name . ' (@' . $username . ') completed account setup and can sign in when the exclusive session is free.';
 
     $recipientId = getActiveSuperAdminId($connect);
     if ($recipientId <= 0 || $recipientId === $actorUserId) return false;
@@ -1561,7 +1467,10 @@ function notifySuperAdminAwaitingPrivileges($connect, $actorUserId) {
             @mysqli_stmt_close($stmt);
         }
         require_once __DIR__ . '/send_otp_mail.php';
-        send_superadmin_awaiting_privileges_email($toEmail, $name, $username);
+        $sentPrivilegeEmail = send_superadmin_awaiting_privileges_email($toEmail, $name, $username);
+        if (function_exists('logSystemEmail')) {
+            logSystemEmail($connect, $recipientId, '', 'SuperAdmin', 'Super Admin privilege email', $toEmail, (bool)$sentPrivilegeEmail);
+        }
     }
     return $ok;
 }
@@ -1743,7 +1652,7 @@ function getRecentActivityNotifications($connect, $limit = 5) {
     $limit = max(1, min(5, (int)$limit));
     $rows = [];
     if (!($connect instanceof mysqli)) return $rows;
-    $res = @mysqli_query($connect, "SELECT id, username, role, activity_type, description, activity_status, activity_time FROM activity_logs ORDER BY id DESC LIMIT " . $limit);
+    $res = @mysqli_query($connect, "SELECT id, username, role, activity_type, description, activity_status, activity_time FROM activity_logs WHERE activity_type <> 'System' ORDER BY id DESC LIMIT " . $limit);
     if (!$res) return $rows;
     while ($row = @mysqli_fetch_assoc($res)) {
         $rows[] = formatActivityNotificationRow($row);
@@ -1818,6 +1727,7 @@ function markAllNotificationsRead($connect, $userId) {
 
 require_once __DIR__ . '/account_setup.php';
 require_once __DIR__ . '/superadmin_session.php';
+require_once __DIR__ . '/portal_session_timeout.php';
 require_once __DIR__ . '/attendance_events.php';
 require_once __DIR__ . '/user_school_info.php';
 if ($connect) {
@@ -1826,6 +1736,7 @@ if ($connect) {
     orgLegacyGuard($connect);
     ensureAccountSetupColumns($connect);
     ensureSuperAdminSessionLock($connect);
+    syncSuperAdminActiveStatus($connect);
     ensureAttendanceEventsTable($connect);
     ensureUserSchoolInfoTable($connect);
     if (session_status() === PHP_SESSION_ACTIVE && ($_SESSION['auth_role'] ?? '') === 'Admin') {
@@ -1837,7 +1748,9 @@ if ($connect) {
             unset($_SESSION['attendance_org_name']);
         }
     }
+    enforcePortalSessionTimeout($connect);
     enforceAccountSetup($connect);
     enforceActiveSuperAdminSession($connect);
+    installPortalSessionIdleScript();
 }
 ?>

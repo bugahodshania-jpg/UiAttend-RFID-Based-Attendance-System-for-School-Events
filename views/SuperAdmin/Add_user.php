@@ -64,9 +64,6 @@ unset($_r, $_label);
 $displayName = $fullName !== '' ? htmlspecialchars($fullName) : 'Super Admin';
 $initial     = strtoupper(substr(trim($firstName !== '' ? $firstName : 'S'), 0, 1));
 
-function isValidUserPasswordFormat($password) {
-    return (bool)preg_match('/^[A-Z][a-z0-9]*_[a-z0-9]+(0[1-9]|1[0-2])$/', (string)$password);
-}
 function isValidAddUsername($username) {
     if (!preg_match('/^[a-z]+_[a-z]+$/', (string)$username)) return false;
     if (strlen((string)$username) > 30) return false;
@@ -133,6 +130,8 @@ if(isset($_POST['submit'])){
     $age = null;
     $username = trim((string)($_POST['uname'] ?? ''));
     $email = trim((string)($_POST['email'] ?? ''));
+    $temporaryPassword = in_array($role, ['Admin', 'SuperAdmin'], true)
+        ? (string)($_POST['temporary_password'] ?? '') : '';
     $prefill = [
         'email' => $email,
         'uname' => $username,
@@ -152,6 +151,14 @@ if(isset($_POST['submit'])){
     if ($role === '') $fieldErrors['role'] = 'Role is required';
     elseif (!in_array($role, $allowedRoles, true)) $fieldErrors['role'] = 'Select a valid role';
 
+    if (in_array($role, ['Admin', 'SuperAdmin'], true)) {
+        $expectedPassword = expectedNewAccountTemporaryPassword($username);
+        if ($temporaryPassword === '') $fieldErrors['pass'] = 'Temporary password is required';
+        elseif ($expectedPassword === '' || !hash_equals($expectedPassword, $temporaryPassword)) {
+            $fieldErrors['pass'] = 'Use Firstname_LastnameMM based on the username and current month.';
+        }
+    }
+
     if (!$fieldErrors) {
         $saveConnect = @mysqli_connect('localhost', 'root', '', 'uiattend_event_db', 3308);
         if (!$saveConnect) {
@@ -170,7 +177,7 @@ if(isset($_POST['submit'])){
                 $prefill['role'] = in_array('Admin', $availableRoles, true) ? 'Admin' : ($availableRoles[0] ?? '');
             }
             if (!$fieldErrors) {
-                $hashed_password = placeholderPasswordHash();
+                $hashed_password = $temporaryPassword !== '' ? hashPasswordForStorage($temporaryPassword) : placeholderPasswordHash();
                 ensureAccountSetupColumns($saveConnect);
                 $newIsBlocked = 0;
                 $newIsSuperAdminActive = 0;
@@ -199,11 +206,35 @@ if(isset($_POST['submit'])){
                     $actorName = $_SESSION['auth_username'] ?? '';
                     $actorRole = $_SESSION['auth_role'] ?? 'SuperAdmin';
                     logActivity($saveConnect, $userId, $actorName, $actorRole, 'Account', 'Created new ' . $role . ' account @' . $username, 'Success');
+                    if ($temporaryPassword !== '') {
+                        $credentialMailSent = provisionAccountCredentialsEmail(
+                            $saveConnect,
+                            $user_db_id,
+                            (string)($inserted['user_id'] ?? ''),
+                            $email,
+                            $username,
+                            $role,
+                            $temporaryPassword
+                        );
+                        // SMTP acceptance does not prove inbox delivery. Show the credentials
+                        // once so the creator can still hand them to the account holder.
+                        $_SESSION['new_account_credentials'] = [
+                            'username' => $username,
+                            'password' => $temporaryPassword,
+                            'role' => $role,
+                            'email' => $email,
+                            'email_sent' => $credentialMailSent,
+                        ];
+                        @mysqli_close($saveConnect);
+                        unset($_SESSION['pending_admin_registration']);
+                        header('Location: ./Users_management.php?added=' . ($credentialMailSent ? 'credentials_emailed' : 'credentials'));
+                        exit();
+                    }
                     $invite = sendAccountSetupInvite($saveConnect, $user_db_id, false);
                     @mysqli_close($saveConnect);
                     unset($_SESSION['pending_admin_registration']);
                     $mailQs = !empty($invite['sent']) ? '' : '&setup_mail=failed';
-                    header('Location: ./Users_management.php?added=success' . $mailQs);
+                    header('Location: ./Users_management.php?added=' . ($role === 'SuperAdmin' ? 'superadmin' : 'success') . $mailQs);
                     exit();
                 }
                 $formError = 'Unable to save the user. Please try again.';
@@ -214,6 +245,8 @@ if(isset($_POST['submit'])){
 }
 
 $previewUserId = formatPublicUserId(1);
+$passwordExample = expectedNewAccountTemporaryPassword((string)($prefill['uname'] ?? ''));
+if ($passwordExample === '') $passwordExample = 'Firstname_Lastname' . date('m');
 $previewConnect = @mysqli_connect('localhost', 'root', '', 'uiattend_event_db', 3308);
 if ($previewConnect) {
     @mysqli_set_charset($previewConnect, 'utf8mb4');
@@ -231,7 +264,7 @@ if ($previewConnect) {
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="../../css/login.css?v=2.3">
-    <link rel="stylesheet" href="../../css/SuperAdmin/Add_user.css?v=4">
+    <link rel="stylesheet" href="../../css/SuperAdmin/Add_user.css?v=5">
 </head>
 <body>
     <div class="page-wrapper">
@@ -273,7 +306,7 @@ if ($previewConnect) {
                             <img src="../../images/system_logo.png" alt="UiAttend" class="wizard-logo">
                             <div>
                                 <h1 class="wizard-title">Add New User</h1>
-                                <p class="wizard-subtitle">Enter the account details. The user will receive a one-time activation link to verify OTP, create a password, and finish setup.</p>
+                                <p class="wizard-subtitle">Enter the account details and a temporary password for Admin or Super Admin. Student accounts receive an activation link. They then verify OTP and finish setup.</p>
                                 <?php if ($formError !== ''): ?>
                                 <p class="form-error-banner"><?= htmlspecialchars($formError, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></p>
                                 <?php endif; ?>
@@ -322,6 +355,17 @@ if ($previewConnect) {
                                 <?php fieldErrorHtml('role'); ?>
                             </div>
                         </div>
+                        <div class="simple-form-row temporary-password-row" id="temporary-password-row" <?= in_array($roleValue, ['Admin', 'SuperAdmin'], true) ? '' : 'hidden' ?>>
+                            <div class="form-box">
+                                <label for="pass">Temporary Password <span class="required">*</span></label>
+                                <div class="password-wrapper">
+                                    <input type="password" id="pass" name="temporary_password" placeholder="<?= htmlspecialchars($passwordExample, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?>" maxlength="64" autocomplete="new-password" spellcheck="false" data-creation-month="<?= date('m') ?>" aria-describedby="temporary-password-hint" required class="<?= trim(fieldInvalidClass('pass')) ?>">
+                                    <button type="button" class="password-toggle" id="passwordToggle" aria-label="Show password"><i class="fa-solid fa-eye"></i></button>
+                                </div>
+                                <p class="field-hint" id="temporary-password-hint">Type <strong id="password-example"><?= htmlspecialchars($passwordExample, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') ?></strong> using the username and creation month. This exact password will be emailed to the new account.</p>
+                                <?php fieldErrorHtml('pass'); ?>
+                            </div>
+                        </div>
                     </div>
 
                     <div class="wizard-footer simple-footer">
@@ -342,7 +386,7 @@ if ($previewConnect) {
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
             </div>
             <h3 class="confirm-title" id="sa-role-title">Add Super Admin</h3>
-            <p class="confirm-text" id="sa-role-text">Create another Super Admin account. The new account will start as Inactive. Blocked accounts are not counted.</p>
+            <p class="confirm-text" id="sa-role-text">Create another Super Admin account. The new account will start as Inactive.</p>
             <div class="confirm-actions">
                 <button type="button" class="confirm-btn confirm-cancel" id="sa-role-cancel">Cancel</button>
                 <button type="button" class="confirm-btn confirm-ok" id="sa-role-continue">Continue</button>
@@ -351,6 +395,6 @@ if ($previewConnect) {
     </div>
 
     <script src="../../javascript/shared/email_domains.js?v=1"></script>
-    <script src="../../javascript/SuperAdmin/Add_user.js?v=12"></script>
+    <script src="../../javascript/SuperAdmin/Add_user.js?v=15"></script>
 </body>
 </html>

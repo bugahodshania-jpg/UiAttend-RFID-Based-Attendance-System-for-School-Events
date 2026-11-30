@@ -63,6 +63,41 @@
         return String(new Date().getMonth() + 1).padStart(2, '0');
     }
 
+    function expectedTemporaryPassword() {
+        var username = byId('user');
+        var password = byId('pass');
+        var parts = /^([a-z]+)_([a-z]+)$/.exec(username ? username.value.trim() : '');
+        if (!parts) return '';
+        var month = password ? (password.getAttribute('data-creation-month') || currentMonth()) : currentMonth();
+        return parts[1].charAt(0).toUpperCase() + parts[1].slice(1) + '_'
+            + parts[2].charAt(0).toUpperCase() + parts[2].slice(1) + month;
+    }
+
+    function updateTemporaryPasswordHint() {
+        var password = byId('pass');
+        if (!password) return;
+        var example = expectedTemporaryPassword() || 'Firstname_Lastname' + (password.getAttribute('data-creation-month') || currentMonth());
+        password.placeholder = example;
+        var hint = byId('password-example');
+        if (hint) hint.textContent = example;
+        if (password.value) validatePassword(true);
+    }
+
+    function updateTemporaryPasswordState() {
+        var role = byId('role');
+        var row = byId('temporary-password-row');
+        var password = byId('pass');
+        if (!role || !row || !password) return;
+        var required = role.value === 'Admin' || role.value === 'SuperAdmin';
+        row.hidden = !required;
+        password.disabled = !required;
+        password.required = required;
+        if (!required) {
+            password.value = '';
+            clearErrorMessage('pass');
+        }
+    }
+
     function bindField(id, validator, onValidInput) {
         var el = byId(id);
         if (!el) return;
@@ -252,33 +287,18 @@
     function validatePassword(fromInput) {
         var input = byId('pass');
         if (!input) return true;
+        var role = byId('role');
+        if (role && role.value !== 'Admin' && role.value !== 'SuperAdmin') {
+            clearErrorMessage('pass');
+            return true;
+        }
         var raw = String(input.value || '');
-        var filled = validateRequiredValue('pass', raw, fromInput, 'Password');
+        var filled = validateRequiredValue('pass', raw, fromInput, 'Temporary password');
         if (filled === null) return true;
         if (filled === false) return false;
-        if (/^\s/.test(raw)) {
-            showErrorMessage('pass', 'Spaces should not be inputted first');
-            return false;
-        }
-        if (/\s/.test(raw)) {
-            showErrorMessage('pass', 'Password should not contain spaces');
-            return false;
-        }
-        var value = raw.trim();
-        if (!/^[A-Z]/.test(value)) {
-            showErrorMessage('pass', 'First letter must be capital');
-            return false;
-        }
-        if ((value.match(/_/g) || []).length !== 1) {
-            showErrorMessage('pass', 'Use Firstname_lastnameMM format');
-            return false;
-        }
-        if (!/(0[1-9]|1[0-2])$/.test(value)) {
-            showErrorMessage('pass', 'Password must end with a 2-digit month (01-12)');
-            return false;
-        }
-        if (!/^[A-Z][a-z0-9]*_[a-z0-9]+(0[1-9]|1[0-2])$/.test(value)) {
-            showErrorMessage('pass', 'Use Firstname_lastnameMM format');
+        var expected = expectedTemporaryPassword();
+        if (!expected || raw !== expected) {
+            showErrorMessage('pass', expected ? 'Use ' + expected + ' exactly.' : 'Enter a valid username first.');
             return false;
         }
         clearErrorMessage('pass');
@@ -334,12 +354,15 @@
         var pass = byId('pass');
         var cancel = byId('btnCancel');
 
-        if (pass) pass.placeholder = 'Firstname_lastname' + currentMonth();
+        updateTemporaryPasswordHint();
+        updateTemporaryPasswordState();
 
         bindField('email', validateEmail, debounce(checkEmailExists, 500));
         bindField('user', validateUsername, debounce(checkUsernameExists, 500));
+        if (byId('user')) byId('user').addEventListener('input', updateTemporaryPasswordHint);
         if (byId('pass')) bindField('pass', validatePassword);
         bindField('role', validateRole);
+        if (byId('role')) byId('role').addEventListener('change', updateTemporaryPasswordState);
         bindField('fname', function (fromInput) { return validateName('fname', fromInput); });
         bindField('lname', function (fromInput) { return validateName('lname', fromInput); });
 

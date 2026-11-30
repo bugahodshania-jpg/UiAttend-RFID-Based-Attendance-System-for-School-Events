@@ -1,0 +1,10 @@
+# Prevent direct opening of shared portal module scripts.
+# Allow them only when the requesting page is under /views/.
+<FilesMatch "\.js$">
+	Require all denied
+	<If "%{HTTP_REFERER} =~ m#/views/#">
+		Require all granted
+	</If>
+</FilesMatch>
+
+ErrorDocument 403 http://localhost/UiAttend_system/views/error.html
