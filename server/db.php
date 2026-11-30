@@ -1733,14 +1733,46 @@ require_once __DIR__ . '/user_school_info.php';
 if ($connect) {
     mysqli_set_charset($connect,'utf8mb4');
     mysqli_query($connect,"SET time_zone='+08:00'");
+    // Role the page checked before including this file (orgLegacyGuard below may already
+    // refresh $_SESSION['auth_role'] from the database, so remember it first).
+    $uiattendRoleAtEntry = session_status() === PHP_SESSION_ACTIVE ? (string)($_SESSION['auth_role'] ?? '') : '';
     orgLegacyGuard($connect);
     ensureAccountSetupColumns($connect);
     ensureSuperAdminSessionLock($connect);
     syncSuperAdminActiveStatus($connect);
     ensureAttendanceEventsTable($connect);
     ensureUserSchoolInfoTable($connect);
+    // The role this session acts with can change between requests: a Super Admin may change
+    // the account's role, or remove the organization a student's admin mode relies on.
+    // Compare the role the page was checked against with the role the session may have now.
+    if (session_status() === PHP_SESSION_ACTIVE && in_array($uiattendRoleAtEntry, ['User', 'Admin'], true) && !empty($_SESSION['auth_user_id'])) {
+        $roleRes = @mysqli_query($connect, 'SELECT role FROM users WHERE id = ' . (int)$_SESSION['auth_user_id'] . ' LIMIT 1');
+        $roleRow = $roleRes ? mysqli_fetch_assoc($roleRes) : null;
+        $effectiveRole = ($roleRow && function_exists('attendanceEffectiveRole'))
+            ? attendanceEffectiveRole($connect, (int)$_SESSION['auth_user_id'], $roleRow['role'])
+            : ($roleRow['role'] ?? '');
+        if ($roleRow && in_array($effectiveRole, ['User', 'Admin'], true) && $effectiveRole !== $uiattendRoleAtEntry) {
+            $_SESSION['auth_role'] = $effectiveRole;
+            unset($_SESSION['attendance_org_admin'], $_SESSION['attendance_org_name']);
+            // The page that included this file already passed its role check under the OLD
+            // role, so finishing this request could show it without the right limits. Stop
+            // here and let the login page route the account to its new dashboard.
+            if (PHP_SAPI !== 'cli') {
+                $docRoot = rtrim(str_replace('\\', '/', (string)($_SERVER['DOCUMENT_ROOT'] ?? '')), '/');
+                $appRoot = str_replace('\\', '/', dirname(__DIR__));
+                $appUrl = ($docRoot !== '' && stripos($appRoot, $docRoot) === 0) ? substr($appRoot, strlen($docRoot)) : '/UiAttend';
+                if (!headers_sent()) {
+                    header('Location: ' . $appUrl . '/views/login.php');
+                }
+                exit();
+            }
+        }
+    }
     if (session_status() === PHP_SESSION_ACTIVE && ($_SESSION['auth_role'] ?? '') === 'Admin') {
         $orgScopeRow = attendanceAdminScopeForSession($connect);
+        // Kept for the sidebar's organization switcher: some pages close the connection
+        // before they render the sidebar.
+        $GLOBALS['uiattendAdminScopeAtLoad'] = $orgScopeRow;
         $_SESSION['attendance_org_admin'] = $orgScopeRow ? 1 : 0;
         if ($orgScopeRow) {
             $_SESSION['attendance_org_name'] = (string)($orgScopeRow['organization_name'] ?? '');
@@ -1749,6 +1781,9 @@ if ($connect) {
         }
     }
     enforcePortalSessionTimeout($connect);
+    // Choices for the profile menu's "Switch role / organization" (kept for pages that close
+    // the connection before rendering their sidebar).
+    $GLOBALS['uiattendRoleSwitchAtLoad'] = function_exists('attendanceRoleSwitchOptions') ? attendanceRoleSwitchOptions($connect) : null;
     enforceAccountSetup($connect);
     enforceActiveSuperAdminSession($connect);
     installPortalSessionIdleScript();

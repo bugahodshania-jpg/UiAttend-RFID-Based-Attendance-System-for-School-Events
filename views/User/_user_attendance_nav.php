@@ -1,6 +1,7 @@
 <?php
 $userAttPage = basename((string)($_SERVER['SCRIPT_NAME'] ?? ''));
 ?>
+<?php include __DIR__ . '/../shared/role_switcher.php'; ?>
             <span class="sidebar-label sidebar-label-group">Attendance</span>
             <a href="My_attendance.php" class="side-item<?php echo $userAttPage === 'My_attendance.php' ? ' active' : ''; ?>">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

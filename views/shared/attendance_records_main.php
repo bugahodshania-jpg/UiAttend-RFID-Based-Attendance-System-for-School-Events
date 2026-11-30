@@ -59,7 +59,7 @@
         </div>
 
         <div class="table-wrap">
-            <table class="dash-table records-table" id="attendance-records-table">
+            <table class="dash-table records-table<?php echo !empty($orgAdminScope) ? ' has-request' : ''; ?>" id="attendance-records-table">
                 <thead>
                     <tr>
                         <th>Name</th>

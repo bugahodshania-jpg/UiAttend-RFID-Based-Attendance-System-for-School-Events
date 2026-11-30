@@ -120,20 +120,65 @@
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.08);
 }
 
+/* The table always fits the card: fixed layout shares the card's width between the
+   columns and every cell wraps, so there is no sideways scroll on desktop or laptop.
+   (Below 900px the table keeps a readable minimum width and the wrapper scrolls.) */
 .records-table {
-  min-width: 1080px;
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
 }
 
-.records-stack-td {
+.records-table th,
+.records-table td {
   white-space: normal !important;
-  min-width: 120px;
-  max-width: 240px;
+  overflow-wrap: anywhere;
+  padding-left: 10px;
+  padding-right: 10px;
+}
+
+/* Name · RFID · Program · Event · Session · Sign in · Sign out */
+.records-table th:nth-child(1) { width: 17%; }
+.records-table th:nth-child(2) { width: 12.5%; }
+.records-table th:nth-child(3) { width: 15.5%; }
+.records-table th:nth-child(4) { width: 17%; }
+.records-table th:nth-child(5) { width: 12%; }
+.records-table th:nth-child(6) { width: 13%; }
+.records-table th:nth-child(7) { width: 13%; }
+
+/* Admin view adds the Request column */
+.records-table.has-request th:nth-child(1) { width: 15%; }
+.records-table.has-request th:nth-child(2) { width: 11.5%; }
+.records-table.has-request th:nth-child(3) { width: 13.5%; }
+.records-table.has-request th:nth-child(4) { width: 15%; }
+.records-table.has-request th:nth-child(5) { width: 11%; }
+.records-table.has-request th:nth-child(6) { width: 12%; }
+.records-table.has-request th:nth-child(7) { width: 12%; }
+.records-table.has-request th:nth-child(8) { width: 10%; }
+
+.records-stack-td {
   vertical-align: middle;
 }
 
-.records-table td:nth-child(6),
-.records-table td:nth-child(7) {
-  min-width: 132px;
+.records-table .record-type-row {
+  flex-wrap: wrap;
+}
+
+.records-table .records-request-btn {
+  white-space: normal;
+  line-height: 1.25;
+  max-width: 100%;
+}
+
+@media (max-width: 900px) {
+  .records-table {
+    table-layout: auto;
+    min-width: 760px;
+  }
+}
+
+#records-pagination {
+  margin-top: 4px;
 }
 
 .record-stack {

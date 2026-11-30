@@ -79,6 +79,8 @@
     });
 
     otpForm.addEventListener('submit', function (e) {
+      // Resend submits this same form; it needs no code.
+      if (e.submitter && e.submitter.name === 'action' && e.submitter.value === 'resend') return;
       syncOtpValue();
       var v = otpInput ? otpInput.value.trim() : '';
       if (!/^\d{6}$/.test(v)) {

@@ -1,5 +1,6 @@
 <?php
 include '../server/db.php';
+require_once __DIR__ . '/../server/registration_identity.php';
 if (session_status() === PHP_SESSION_NONE) { session_start(); }
 if (isset($_SESSION['auth_user_id'])) {
     $sessionRole = $_SESSION['auth_role'] ?? 'User';
@@ -25,10 +26,12 @@ if(isset($_POST['submit'])){
         exit();
     }
     
-    $contact=trim($_POST['contact_number']??'');
-    if (orgReady($connect) && !preg_match('/^09[0-9]{9}$/', $contact)) {
-        header('Location: register.php?error=contact');
-        exit();
+    $institutionalId=trim($_POST['institutional_id']??'');$contact=trim($_POST['contact_number']??'');
+    if(orgReady($connect)){
+        if($institutionalId===''||strlen($institutionalId)>50||$contact===''||strlen($contact)>30){header('Location: register.php?error=identity');exit;}
+        if(!preg_match('/^09[0-9]{9}$/',$contact)){header('Location: register.php?error=contact');exit;}
+        if(registrationIdentityExists($connect,'institutional_id',$institutionalId)){header('Location: register.php?error=institutional_id_taken');exit;}
+        if(registrationIdentityExists($connect,'contact_number',$contact)){header('Location: register.php?error=contact_taken');exit;}
     }
     $first_name = $_POST['fname'];
     $middle_name = $_POST['mname'];
@@ -58,11 +61,28 @@ if(isset($_POST['submit'])){
     $province = $_POST['province'];
     $country = $_POST['country'];
     $zip_code = $_POST['zipcode'];
+    $schoolCheck = validateSchoolInfo($connect, [
+        'rfid_uid' => $_POST['rfid_uid'] ?? '',
+        'college' => $_POST['college'] ?? '',
+        'program' => $_POST['program'] ?? '',
+        'year_level' => $_POST['year_level'] ?? '',
+        'photo_data' => $_POST['photo_data'] ?? '',
+    ]);
+    if (empty($schoolCheck['ok'])) {
+        header('location: ./register.php?error=' . urlencode($schoolCheck['error'] ?? 'school_required'));
+        exit();
+    }
+    $school = $schoolCheck['data'];
+    $photoPath = saveUserPhotoFromDataUrl($school['photo_data'], 'pending-' . bin2hex(random_bytes(8)));
+    if ($photoPath === '') {
+        header('location: ./register.php?error=school_photo');
+        exit();
+    }
     
     $hashed_password = hashPasswordForStorage($password);
 
     $_SESSION['pending_registration'] = array(
-        'contact_number'=>$contact,
+        'institutional_id'=>$institutionalId,'contact_number'=>$contact,
         'user_id' => $user_id,
         'first_name' => $first_name,
         'middle_name' => $middle_name,
@@ -79,7 +99,12 @@ if(isset($_POST['submit'])){
         'city' => $city,
         'province' => $province,
         'country' => $country,
-        'zip_code' => $zip_code
+        'zip_code' => $zip_code,
+        'rfid_uid' => $school['rfid_uid'],
+        'college' => $school['college'],
+        'program' => $school['program'],
+        'year_level' => $school['year_level'],
+        'photo_path' => $photoPath
     );
 
     header('Location: ./registration_security_questions.php');
@@ -87,6 +112,8 @@ if(isset($_POST['submit'])){
 }
 
 $previewUserId = function_exists('nextPublicUserId') ? nextPublicUserId($connect) : '2026-0001';
+$schoolCatalog = function_exists('attendanceSchoolCatalog') ? attendanceSchoolCatalog() : [];
+$schoolYears = function_exists('attendanceSchoolYearLevels') ? attendanceSchoolYearLevels() : [];
 ?>
 
 <!DOCTYPE html>
@@ -97,7 +124,7 @@ $previewUserId = function_exists('nextPublicUserId') ? nextPublicUserId($connect
     <title>Sign Up | UiAttend</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../css/login.css?v=2.8">
+    <link rel="stylesheet" href="../css/login.css?v=2.9">
     <link rel="stylesheet" href="../css/SuperAdmin/Add_user.css">
 </head>
 <body>
@@ -131,7 +158,7 @@ $previewUserId = function_exists('nextPublicUserId') ? nextPublicUserId($connect
             <div class="auth-container" style="grid-template-columns: 1fr; max-width: 1200px;">
                 <div class="signin-card" style="max-width: 100%;">
 
-                    <form action="" method="POST" novalidate id="registerForm"><?php if(($_GET["error"]??"")==="contact"):?><p role="alert" style="color:#a32222">Contact number must start with 09 and contain exactly 11 digits.</p><?php endif;?>
+                    <form action="" method="POST" novalidate id="registerForm"><?php if(($_GET["error"]??"")==="contact"):?><p role="alert" style="color:#a32222">Contact number must start with 09 and contain exactly 11 digits.</p><?php endif;?><?php if(($_GET["error"]??"")==="identity"):?><p role="alert" style="color:#a32222">Enter a unique institutional student ID and contact number. Existing account holders must sign in.</p><?php endif;?><?php if(($_GET["error"]??"")==="institutional_id_taken"):?><p role="alert" style="color:#a32222">That institutional student ID is already registered. If it is yours, sign in instead.</p><?php endif;?><?php if(($_GET["error"]??"")==="contact_taken"):?><p role="alert" style="color:#a32222">That contact number is already registered to another account.</p><?php endif;?><?php if(($_GET["error"]??"")==="rfid_not_scanned"):?><p role="alert" style="color:#a32222">Scan this card on the reader first. Enrollment only accepts a UID from Scanned UID.</p><?php endif;?><?php if(($_GET["error"]??"")==="rfid_taken"):?><p role="alert" style="color:#a32222">That RFID UID is already registered to another user.</p><?php endif;?>
 
                     <!-- Wizard Header -->
                     <div class="wizard-header">
@@ -142,7 +169,7 @@ $previewUserId = function_exists('nextPublicUserId') ? nextPublicUserId($connect
                                 <p class="wizard-subtitle" id="wizardSubtitle">Fill in your personal information and address.</p>
                             </div>
                         </div>
-                        <div class="stepper" id="stepper">
+                        <div class="stepper stepper-4" id="stepper">
                             <div class="stepper-item active" data-step="1">
                                 <div class="stepper-circle">1</div>
                                 <span class="stepper-label">Personal Info &amp; Address</span>
@@ -150,11 +177,16 @@ $previewUserId = function_exists('nextPublicUserId') ? nextPublicUserId($connect
                             <div class="stepper-line"></div>
                             <div class="stepper-item" data-step="2">
                                 <div class="stepper-circle">2</div>
-                                <span class="stepper-label">Create Account</span>
+                                <span class="stepper-label">School Information</span>
                             </div>
                             <div class="stepper-line"></div>
                             <div class="stepper-item" data-step="3">
                                 <div class="stepper-circle">3</div>
+                                <span class="stepper-label">Create Account</span>
+                            </div>
+                            <div class="stepper-line"></div>
+                            <div class="stepper-item" data-step="4">
+                                <div class="stepper-circle">4</div>
                                 <span class="stepper-label">Security Questions</span>
                             </div>
                         </div>
@@ -170,9 +202,9 @@ $previewUserId = function_exists('nextPublicUserId') ? nextPublicUserId($connect
                             <div class="form-box">
                                 <label for="id">UiAttend Account ID</label>
                                 <input type="text" id="id" name="id" value="<?php echo htmlspecialchars($previewUserId, ENT_QUOTES, 'UTF-8'); ?>" readonly class="input-disabled" tabindex="-1">
-                                <p class="field-hint">Assigned automatically</p>
+                                <p class="field-hint">Assigned automatically; separate from your institutional ID</p>
                             </div>
-                            <?php if(orgReady($connect)):?><div class="form-box"><label for="contact_number">Contact Number <span class="required">*</span></label><input type="tel" inputmode="numeric" pattern="09[0-9]{9}" id="contact_number" name="contact_number" maxlength="11" required placeholder="09XXXXXXXXX" autocomplete="tel"><p class="field-hint">11 digits, starting with 09</p></div><?php endif;?>
+                            <?php if(orgReady($connect)):?><div class="form-box"><label for="institutional_id">Institutional Student ID <span class="required">*</span></label><input id="institutional_id" name="institutional_id" maxlength="50" required placeholder="Your CSUCC student ID"></div><div class="form-box"><label for="contact_number">Contact Number <span class="required">*</span></label><input type="tel" inputmode="numeric" pattern="09[0-9]{9}" id="contact_number" name="contact_number" maxlength="11" required placeholder="09XXXXXXXXX"></div><?php endif;?>
                             <div class="form-box">
                                 <label for="email">Email Address <span class="required">*</span></label>
                                 <input type="text" id="email" name="email" placeholder="Enter your email address" required>
@@ -246,8 +278,75 @@ $previewUserId = function_exists('nextPublicUserId') ? nextPublicUserId($connect
                         </div>
                     </div>
 
-                    <!-- Step 2: Create Account -->
+                    <!-- Step 2: School Information -->
                     <div class="wizard-step" data-step="2">
+                        <div class="school-step-layout">
+                            <div>
+                                <div class="section-title">
+                                    <i class="fa-solid fa-school"></i>
+                                    <span>School Information</span>
+                                </div>
+                                <div class="form-group form-grid-1">
+                                    <div class="form-box">
+                                        <label for="rfid_uid">RFID UID <span class="required">*</span></label>
+                                        <input type="text" id="rfid_uid" name="rfid_uid" maxlength="20" autocomplete="off" placeholder="Scan the card first, then enter its UID" required>
+                                        <p class="field-hint">8–20 letters or numbers. No spaces.</p>
+                                    </div>
+                                    <div class="form-box">
+                                        <label for="college">College <span class="required">*</span></label>
+                                        <select id="college" name="college" required>
+                                            <option value="">Select college</option>
+                                            <?php foreach ($schoolCatalog as $collegeName => $programs): ?>
+                                                <option value="<?php echo htmlspecialchars($collegeName); ?>"><?php echo htmlspecialchars($collegeName); ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </div>
+                                    <div class="form-box">
+                                        <label for="program">Program <span class="required">*</span></label>
+                                        <select id="program" name="program" required disabled>
+                                            <option value="">Select college first</option>
+                                        </select>
+                                    </div>
+                                    <div class="form-box">
+                                        <label for="year_level">Year <span class="required">*</span></label>
+                                        <select id="year_level" name="year_level" required>
+                                            <option value="">Select year</option>
+                                            <?php foreach ($schoolYears as $yearLabel): ?>
+                                                <option value="<?php echo htmlspecialchars($yearLabel); ?>"><?php echo htmlspecialchars($yearLabel); ?></option>
+                                            <?php endforeach; ?>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="school-photo-panel">
+                                <div class="section-title">
+                                    <i class="fa-solid fa-camera"></i>
+                                    <span>Capture Image <span class="required">*</span></span>
+                                </div>
+                                <div class="photo-stage">
+                                    <video id="school-camera" autoplay playsinline muted hidden></video>
+                                    <img id="school-photo-preview" alt="Captured photo" hidden>
+                                    <canvas id="school-photo-canvas" hidden></canvas>
+                                    <div class="photo-placeholder" id="school-photo-placeholder">
+                                        <i class="fa-solid fa-user"></i>
+                                        <span>Open the camera or upload a clear front-facing photo.</span>
+                                    </div>
+                                </div>
+                                <div class="photo-actions">
+                                    <button type="button" class="btn-photo" id="btnStartCamera"><i class="fa-solid fa-camera"></i> Open Camera</button>
+                                    <button type="button" class="btn-photo btn-photo-primary" id="btnCapturePhoto" hidden>Capture</button>
+                                    <button type="button" class="btn-photo" id="btnRetakePhoto" hidden><i class="fa-solid fa-xmark"></i> Close Camera</button>
+                                    <button type="button" class="btn-photo" id="btnUploadPhoto"><i class="fa-solid fa-upload"></i> Upload Photo</button>
+                                    <input type="file" id="school-photo-file" accept="image/jpeg,image/png,image/webp" hidden>
+                                </div>
+                                <p class="field-hint" id="school-photo-hint">Open the camera or upload a JPG, PNG, or WEBP photo.</p>
+                                <input type="hidden" name="photo_data" id="photo_data" value="">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Step 3: Create Account -->
+                    <div class="wizard-step" data-step="3">
                         <div class="step2-layout">
                             <div class="info-panel">
                                 <div class="info-panel-icon">
@@ -264,8 +363,8 @@ $previewUserId = function_exists('nextPublicUserId') ? nextPublicUserId($connect
                                 <div class="username-row" style="margin-bottom: 14px;">
                                         <div class="form-box">
                                             <label for="user">Username <span class="required">*</span></label>
-                                            <input type="text" id="user" name="uname" placeholder="firstname_lastname" required>
-                                            <p class="field-hint">Username must be 4–20 characters long and can contain letters, numbers, and underscores.</p>
+                                            <input type="text" id="user" name="uname" placeholder="Enter your username" required>
+                                            <p class="field-hint">Use firstname_lastname format: lowercase letters only, with one underscore between them (e.g. juan_delacruz). Each part needs at least 2 letters.</p>
                                         </div>
                                 </div>
                                 <div class="password-row">
@@ -308,7 +407,7 @@ $previewUserId = function_exists('nextPublicUserId') ? nextPublicUserId($connect
                     <!-- Wizard Footer -->
                     <div class="wizard-footer">
                         <button type="button" class="btn-cancel" id="btnCancel">Cancel</button>
-                        <span class="step-indicator" id="stepIndicator">Step 1 of 3</span>
+                        <span class="step-indicator" id="stepIndicator">Step 1 of 4</span>
                         <div class="wizard-nav">
                             <button type="button" class="btn-back" id="btnBack" style="display:none">
                                 <i class="fa-solid fa-arrow-left"></i> Back
@@ -329,9 +428,9 @@ $previewUserId = function_exists('nextPublicUserId') ? nextPublicUserId($connect
         </main>
     </div>
 
+    <script type="application/json" id="school-catalog"><?php echo json_encode($schoolCatalog, JSON_UNESCAPED_UNICODE); ?></script>
     <script src="../javascript/shared/email_domains.js?v=1"></script>
-    <script src="../javascript/register.js?v=2.12"></script>
-    <script src="../javascript/shared/public_registration_draft.js?v=2"></script>
+    <script src="../javascript/register.js?v=3.2"></script>
     <script src="../javascript/routing.js"></script>
 </body>
 </html>

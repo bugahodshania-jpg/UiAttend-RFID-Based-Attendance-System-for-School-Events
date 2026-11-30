@@ -945,7 +945,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     }
                 }
                 // Enforce a strict progression order regardless of DOM layout
-                var requiredOrder = ['id','contact_number','fname','lname','bday','sex','email','street','brgy','city','province','country','zipcode','user','pass','repass'];
+                var requiredOrder = ['id','fname','lname','bday','sex','email','street','brgy','city','province','country','zipcode','rfid_uid','college','program','year_level','user','pass','repass'];
                 for (var i = 0; i < requiredOrder.length; i++) {
                     var fid2 = requiredOrder[i];
                     var f = document.getElementById(fid2);
@@ -1309,16 +1309,17 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 
-// Public registration wizard (personal details, account credentials, security questions)
+// Registration wizard (Steps 1–3)
 document.addEventListener('DOMContentLoaded', function () {
     var wizardSteps = document.querySelectorAll('.wizard-step[data-step]');
     if (!wizardSteps.length) return;
 
-    var currentStep = window.uiattendRegistrationDraftStep === 2 ? 2 : 1;
-    var totalSteps = 2;
+    var currentStep = 1;
+    var totalSteps = 3;
     var subtitles = {
         1: 'Fill in your personal information and address.',
-        2: 'Secure your account with a username and password.'
+        2: 'Add your RFID, school details, and a captured photo.',
+        3: 'Secure your account with a username and password.'
     };
 
     var btnNext = document.getElementById('btnNext');
@@ -1328,8 +1329,32 @@ document.addEventListener('DOMContentLoaded', function () {
     var stepIndicator = document.getElementById('stepIndicator');
     var wizardSubtitle = document.getElementById('wizardSubtitle');
     var regForm = document.getElementById('registerForm');
-    var contactEl = document.getElementById('contact_number');
-    var step1Fields = ['id', 'contact_number', 'fname', 'lname', 'bday', 'sex', 'email', 'street', 'brgy', 'city', 'province', 'country', 'zipcode'];
+    var collegeEl = document.getElementById('college');
+    var programEl = document.getElementById('program');
+    var rfidEl = document.getElementById('rfid_uid');
+    var yearEl = document.getElementById('year_level');
+    var photoDataEl = document.getElementById('photo_data');
+    var videoEl = document.getElementById('school-camera');
+    var previewEl = document.getElementById('school-photo-preview');
+    var canvasEl = document.getElementById('school-photo-canvas');
+    var placeholderEl = document.getElementById('school-photo-placeholder');
+    var photoStage = document.querySelector('.photo-stage');
+    var photoHint = document.getElementById('school-photo-hint');
+    var btnStartCamera = document.getElementById('btnStartCamera');
+    var btnCapturePhoto = document.getElementById('btnCapturePhoto');
+    var btnRetakePhoto = document.getElementById('btnRetakePhoto');
+    var btnUploadPhoto = document.getElementById('btnUploadPhoto');
+    var photoFileEl = document.getElementById('school-photo-file');
+    var cameraStream = null;
+    var schoolCatalog = {};
+    var catalogNode = document.getElementById('school-catalog');
+    try {
+        schoolCatalog = JSON.parse((catalogNode && catalogNode.textContent) || '{}') || {};
+    } catch (e) {
+        schoolCatalog = {};
+    }
+
+    var step1Fields = ['id', 'fname', 'lname', 'bday', 'sex', 'email', 'street', 'brgy', 'city', 'province', 'country', 'zipcode'];
     var step1PlaceFields = [
         { id: 'street', label: 'Purok/Street' },
         { id: 'brgy', label: 'Barangay' },
@@ -1338,25 +1363,254 @@ document.addEventListener('DOMContentLoaded', function () {
         { id: 'country', label: 'Country' }
     ];
 
-    function validateContactNumber() {
-        if (!contactEl) return true;
-        if (!/^09[0-9]{9}$/.test(contactEl.value)) {
-            showErrorMessage('contact_number', 'Contact number must start with 09 and contain exactly 11 digits.');
-            contactEl.focus();
+    function fillPrograms(collegeName, selectedProgram) {
+        if (!programEl) return;
+        var programs = schoolCatalog[collegeName] || [];
+        programEl.innerHTML = '';
+        var first = document.createElement('option');
+        first.value = '';
+        first.textContent = programs.length ? 'Select program' : 'Select college first';
+        programEl.appendChild(first);
+        programs.forEach(function (name) {
+            var opt = document.createElement('option');
+            opt.value = name;
+            opt.textContent = name;
+            if (selectedProgram && selectedProgram === name) opt.selected = true;
+            programEl.appendChild(opt);
+        });
+        programEl.disabled = programs.length === 0;
+    }
+
+    function validateRfid() {
+        if (!rfidEl) return false;
+        var value = (rfidEl.value || '').replace(/\s+/g, '').toUpperCase();
+        rfidEl.value = value;
+        if (value === '') {
+            showErrorMessage('rfid_uid', 'This field is required');
             return false;
         }
-        clearErrorMessage('contact_number');
+        if (!/^[A-Z0-9]{8,20}$/.test(value)) {
+            showErrorMessage('rfid_uid', 'RFID UID must be 8–20 letters or numbers, with no spaces.');
+            return false;
+        }
+        var err = document.getElementById('rfid_uid-error');
+        if (err && /already registered|scan this card/i.test(err.textContent || '')) {
+            return false;
+        }
+        clearErrorMessage('rfid_uid');
         return true;
     }
 
-    if (contactEl) {
-        contactEl.addEventListener('input', function () {
-            this.value = this.value.replace(/[^0-9]/g, '').slice(0, 11);
-            if (this.value === '' || /^09[0-9]{9}$/.test(this.value)) clearErrorMessage('contact_number');
+    function checkRfidExists(value) {
+        if (!/^[A-Z0-9]{8,20}$/.test(value)) return;
+        var xhr = new XMLHttpRequest();
+        xhr.open('POST', '../server/check_rfid.php', true);
+        xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState === 4 && xhr.status === 200) {
+                try {
+                    var response = JSON.parse(xhr.responseText || '{}');
+                    if (response.exists === true) {
+                        showErrorMessage('rfid_uid', 'This RFID UID is already registered.');
+                    } else if (response.scanned === false) {
+                        showErrorMessage('rfid_uid', 'Scan this card on the reader first. Enrollment only accepts a UID from Scanned UID.');
+                    } else if (validateRfid()) {
+                        clearErrorMessage('rfid_uid');
+                    }
+                } catch (e) {}
+            }
+        };
+        xhr.send('rfid_uid=' + encodeURIComponent(value));
+    }
+
+    function setPhotoMode(mode) {
+        if (photoStage) {
+            photoStage.classList.remove('is-idle', 'is-camera', 'is-captured');
+            photoStage.classList.add('is-' + mode);
+        }
+        if (placeholderEl) placeholderEl.hidden = mode !== 'idle';
+        if (videoEl) videoEl.hidden = mode !== 'camera';
+        if (previewEl) {
+            previewEl.hidden = mode !== 'captured';
+            previewEl.style.display = mode === 'captured' ? 'block' : 'none';
+        }
+        if (canvasEl) canvasEl.hidden = true;
+        // Open Camera and Upload Photo are always available; Capture and
+        // Close Camera only appear while the camera is live.
+        if (btnStartCamera) btnStartCamera.hidden = mode === 'camera';
+        if (btnCapturePhoto) btnCapturePhoto.hidden = mode !== 'camera';
+        if (btnRetakePhoto) btnRetakePhoto.hidden = mode !== 'camera';
+        if (btnStartCamera) btnStartCamera.lastChild.textContent = hasSchoolPhoto() ? ' Retake with Camera' : ' Open Camera';
+        if (btnUploadPhoto) btnUploadPhoto.lastChild.textContent = hasSchoolPhoto() ? ' Upload Another' : ' Upload Photo';
+    }
+
+    function hasSchoolPhoto() {
+        return !!(photoDataEl && photoDataEl.value);
+    }
+
+    // Shows the saved photo if there is one, otherwise the empty placeholder.
+    function showSavedPhotoOrIdle() {
+        setPhotoMode(hasSchoolPhoto() ? 'captured' : 'idle');
+    }
+
+    var cameraRequestId = 0;
+
+    function stopSchoolCamera() {
+        cameraRequestId++; // ignore any camera request still waiting for permission
+        if (cameraStream) {
+            cameraStream.getTracks().forEach(function (track) { track.stop(); });
+            cameraStream = null;
+        }
+        if (videoEl) videoEl.srcObject = null;
+    }
+
+    // Starts the camera. The current photo (camera or uploaded) is kept until
+    // a new one is captured, so closing the camera brings it back.
+    function startSchoolCamera() {
+        if (!videoEl) return;
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            if (photoHint) photoHint.textContent = 'Camera is not supported in this browser. Click Upload Photo instead.';
+            return;
+        }
+        stopSchoolCamera();
+        var requestId = cameraRequestId;
+        if (photoHint) photoHint.textContent = 'Starting camera... allow camera access when prompted.';
+        navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 480 } }, audio: false }).then(function (stream) {
+            if (requestId !== cameraRequestId) {
+                // The user uploaded a photo, closed the camera, or left this step meanwhile.
+                stream.getTracks().forEach(function (track) { track.stop(); });
+                return;
+            }
+            cameraStream = stream;
+            videoEl.srcObject = stream;
+            setPhotoMode('camera');
+            if (photoHint) photoHint.textContent = 'Center your face, then click Capture.';
+        }).catch(function (err) {
+            if (requestId !== cameraRequestId) return;
+            var name = err && err.name ? err.name : '';
+            var msg = 'Could not open the camera. Click Upload Photo instead.';
+            if (name === 'NotAllowedError' || name === 'SecurityError') {
+                msg = 'Camera access is blocked. Allow it in the browser (camera icon in the address bar), or click Upload Photo.';
+            } else if (name === 'NotFoundError' || name === 'OverconstrainedError') {
+                msg = 'No camera was found. Click Upload Photo instead.';
+            } else if (name === 'NotReadableError') {
+                msg = 'The camera is being used by another app. Close it and try again, or click Upload Photo.';
+            }
+            if (photoHint) photoHint.textContent = msg;
+            showSavedPhotoOrIdle();
         });
-        contactEl.addEventListener('blur', function () {
-            if (this.value !== '') validateContactNumber();
-        });
+    }
+
+    function closeSchoolCamera() {
+        stopSchoolCamera();
+        showSavedPhotoOrIdle();
+        if (photoHint) photoHint.textContent = hasSchoolPhoto()
+            ? 'Camera closed. Your previous photo is kept.'
+            : 'Open the camera or upload a JPG, PNG, or WEBP photo.';
+    }
+
+    function captureSchoolPhoto() {
+        if (!videoEl || !canvasEl || !photoDataEl || !previewEl) return;
+        if (!videoEl.videoWidth) {
+            if (photoHint) photoHint.textContent = 'Wait for the camera to start, then capture again.';
+            return;
+        }
+        setSchoolPhotoFromSource(videoEl, videoEl.videoWidth, videoEl.videoHeight, 'Captured photo');
+        stopSchoolCamera();
+        if (photoHint) photoHint.textContent = 'Photo captured. You can retake it or upload another photo.';
+    }
+
+    // Center-crops the source to the same 360x360 JPEG for camera and uploads.
+    function setSchoolPhotoFromSource(source, sw, sh, altText) {
+        var size = 360;
+        canvasEl.width = size;
+        canvasEl.height = size;
+        var ctx = canvasEl.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, size, size);
+        var crop = Math.min(sw, sh);
+        var sx = (sw - crop) / 2;
+        var sy = (sh - crop) / 2;
+        ctx.drawImage(source, sx, sy, crop, crop, 0, 0, size, size);
+        var dataUrl = canvasEl.toDataURL('image/jpeg', 0.85);
+        photoDataEl.value = dataUrl;
+        previewEl.alt = altText;
+        previewEl.src = dataUrl;
+        setPhotoMode('captured');
+        clearErrorMessage('photo_data');
+    }
+
+    function uploadSchoolPhoto() {
+        if (photoFileEl) {
+            photoFileEl.value = '';
+            photoFileEl.click();
+        }
+    }
+
+    function handleSchoolPhotoFile() {
+        var file = photoFileEl && photoFileEl.files ? photoFileEl.files[0] : null;
+        if (!file || !canvasEl || !photoDataEl || !previewEl) return;
+        if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) {
+            if (photoHint) photoHint.textContent = 'Choose a JPG, PNG, or WEBP image.';
+            showErrorMessage('photo_data', 'Choose a JPG, PNG, or WEBP image.');
+            return;
+        }
+        if (file.size > 10 * 1024 * 1024) {
+            if (photoHint) photoHint.textContent = 'The image is larger than 10 MB. Choose a smaller photo.';
+            showErrorMessage('photo_data', 'The image is larger than 10 MB.');
+            return;
+        }
+        var url = URL.createObjectURL(file);
+        var img = new Image();
+        img.onload = function () {
+            URL.revokeObjectURL(url);
+            if (!img.naturalWidth || !img.naturalHeight) {
+                if (photoHint) photoHint.textContent = 'That image could not be read. Try another photo.';
+                return;
+            }
+            stopSchoolCamera();
+            setSchoolPhotoFromSource(img, img.naturalWidth, img.naturalHeight, 'Uploaded photo');
+            if (photoHint) photoHint.textContent = 'Photo uploaded. It is cropped to a square around the center.';
+        };
+        img.onerror = function () {
+            URL.revokeObjectURL(url);
+            if (photoHint) photoHint.textContent = 'That image could not be read. Try another photo.';
+            showErrorMessage('photo_data', 'That image could not be read.');
+        };
+        img.src = url;
+    }
+
+
+    function validateSchoolStep() {
+        if (!validateRfid()) {
+            if (rfidEl) rfidEl.focus();
+            return false;
+        }
+        if (!collegeEl || collegeEl.value === '') {
+            showErrorMessage('college', 'This field is required');
+            collegeEl && collegeEl.focus();
+            return false;
+        }
+        clearErrorMessage('college');
+        if (!programEl || programEl.value === '') {
+            showErrorMessage('program', 'This field is required');
+            programEl && programEl.focus();
+            return false;
+        }
+        clearErrorMessage('program');
+        if (!yearEl || yearEl.value === '') {
+            showErrorMessage('year_level', 'This field is required');
+            yearEl && yearEl.focus();
+            return false;
+        }
+        clearErrorMessage('year_level');
+        if (!photoDataEl || !photoDataEl.value) {
+            if (photoHint) photoHint.textContent = 'Capture or upload a photo before continuing.';
+            showErrorMessage('photo_data', 'Capture or upload a photo before continuing.');
+            return false;
+        }
+        clearErrorMessage('photo_data');
+        return true;
     }
 
     function updateStepUI() {
@@ -1376,16 +1630,156 @@ document.addEventListener('DOMContentLoaded', function () {
             line.classList.toggle('completed', idx < currentStep - 1);
         });
 
-        if (stepIndicator) stepIndicator.textContent = 'Step ' + currentStep + ' of 3';
+        if (stepIndicator) stepIndicator.textContent = 'Step ' + currentStep + ' of 4';
         if (wizardSubtitle) wizardSubtitle.textContent = subtitles[currentStep] || '';
         if (btnBack) btnBack.style.display = currentStep > 1 ? 'flex' : 'none';
         if (btnNext) btnNext.style.display = currentStep < totalSteps ? 'flex' : 'none';
         if (btnSubmit) btnSubmit.style.display = currentStep === totalSteps ? 'flex' : 'none';
 
+        if (currentStep === 2) {
+            if (photoDataEl && photoDataEl.value) setPhotoMode('captured');
+            else startSchoolCamera();
+        } else {
+            stopSchoolCamera();
+        }
     }
 
-    function validateStep1() {
+    // ----- Institutional student ID and contact number: format + live duplicate check -----
+    var identityFields = {
+        institutional_id: {
+            taken: 'This institutional student ID is already registered. If it is yours, sign in instead.',
+            format: function (v) {
+                if (/\s/.test(v)) return 'Student ID must not contain spaces.';
+                if (!/^[A-Za-z0-9-]+$/.test(v)) return 'Use only letters, numbers, and hyphens (e.g. 2023-0122).';
+                if (v.length < 4) return 'Student ID is too short.';
+                return '';
+            }
+        },
+        contact_number: {
+            taken: 'This contact number is already registered to another account.',
+            format: function (v) {
+                if (!/^09[0-9]{9}$/.test(v)) return 'Contact number must start with 09 and contain exactly 11 digits.';
+                return '';
+            }
+        }
+    };
+    // Per field: value last confirmed by the server, whether it was taken, and any request in flight.
+    var identityState = {};
+
+    function identityValue(fid) {
+        var el = document.getElementById(fid);
+        return el ? (el.value || '').trim() : '';
+    }
+
+    // Returns '' when the value is acceptable so far, otherwise the error text shown.
+    function validateIdentityFormat(fid, showRequired) {
+        var v = identityValue(fid);
+        if (v === '') {
+            if (showRequired) showErrorMessage(fid, 'This field is required');
+            else clearErrorMessage(fid);
+            return showRequired ? 'required' : 'empty';
+        }
+        var msg = identityFields[fid].format(v);
+        if (msg) {
+            showErrorMessage(fid, msg);
+            return msg;
+        }
+        var st = identityState[fid];
+        if (st && st.value === v && st.exists) {
+            showErrorMessage(fid, identityFields[fid].taken);
+            return 'taken';
+        }
+        clearErrorMessage(fid);
+        return '';
+    }
+
+    function checkIdentityExists(fid, done) {
+        var v = identityValue(fid);
+        var st = identityState[fid] || (identityState[fid] = {});
+        if (st.xhr) st.xhr.abort();
+        var xhr = new XMLHttpRequest();
+        st.xhr = xhr;
+        st.pending = v;
+        xhr.open('POST', '../server/check_identity.php', true);
+        xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState !== 4 || st.xhr !== xhr) return;
+            st.xhr = null;
+            st.pending = null;
+            var exists = false;
+            if (xhr.status === 200) {
+                try { exists = JSON.parse(xhr.responseText).exists === true; } catch (e) { exists = false; }
+            }
+            st.value = v;
+            st.exists = exists;
+            if (identityValue(fid) === v) validateIdentityFormat(fid, false);
+            if (done) done();
+        };
+        xhr.send('field=' + encodeURIComponent(fid) + '&value=' + encodeURIComponent(v));
+    }
+
+    Object.keys(identityFields).forEach(function (fid) {
+        var el = document.getElementById(fid);
+        if (!el) return;
+        var timer;
+        el.addEventListener('input', function () {
+            clearTimeout(timer);
+            if (validateIdentityFormat(fid, false) !== '') return;
+            timer = setTimeout(function () { checkIdentityExists(fid); }, 500);
+        });
+        el.addEventListener('blur', function () {
+            clearTimeout(timer);
+            var st = identityState[fid];
+            var v = identityValue(fid);
+            if (validateIdentityFormat(fid, false) !== '') return;
+            if (st && (st.value === v || st.pending === v)) return;
+            checkIdentityExists(fid);
+        });
+    });
+
+    // Step 1 gate: format errors block; a value the server hasn't confirmed yet
+    // is checked first, then onReady (e.g. moving to the next step) runs.
+    function validateIdentityStep(onReady) {
+        var fids = Object.keys(identityFields).filter(function (fid) { return document.getElementById(fid); });
+        for (var i = 0; i < fids.length; i++) {
+            if (validateIdentityFormat(fids[i], true) !== '') {
+                document.getElementById(fids[i]).focus();
+                return false;
+            }
+        }
+        var unchecked = fids.filter(function (fid) {
+            var st = identityState[fid];
+            return !st || st.value !== identityValue(fid);
+        });
+        if (unchecked.length === 0) return true;
+        if (!onReady) return false;
+        if (btnNext) btnNext.disabled = true;
+        var remaining = unchecked.length;
+        unchecked.forEach(function (fid) {
+            checkIdentityExists(fid, function () {
+                if (--remaining > 0) return;
+                if (btnNext) btnNext.disabled = false;
+                var ok = fids.every(function (f) { return validateIdentityFormat(f, true) === ''; });
+                if (ok) onReady();
+                else {
+                    var bad = fids.filter(function (f) { return document.getElementById(f + '-error'); })[0];
+                    if (bad) document.getElementById(bad).focus();
+                }
+            });
+        });
+        return false;
+    }
+
+    function validateStep1(onIdentityReady) {
         trimNameFields();
+        // These two sit at the top of the form, so report their format errors first.
+        var identityIds = Object.keys(identityFields);
+        for (var k = 0; k < identityIds.length; k++) {
+            if (document.getElementById(identityIds[k]) && validateIdentityFormat(identityIds[k], true) !== '') {
+                document.getElementById(identityIds[k]).focus();
+                return false;
+            }
+        }
         for (var i = 0; i < step1Fields.length; i++) {
             var fid = step1Fields[i];
             var f = document.getElementById(fid);
@@ -1398,8 +1792,6 @@ document.addEventListener('DOMContentLoaded', function () {
                 return false;
             }
         }
-
-        if (!validateContactNumber()) return false;
 
         if (!validateIdFormat()) {
             document.getElementById('id').focus();
@@ -1441,7 +1833,7 @@ document.addEventListener('DOMContentLoaded', function () {
             return false;
         }
 
-        return true;
+        return validateIdentityStep(onIdentityReady);
     }
 
     function validateStep2() {
@@ -1485,12 +1877,64 @@ document.addEventListener('DOMContentLoaded', function () {
         return true;
     }
 
+    if (collegeEl) {
+        collegeEl.addEventListener('change', function () {
+            fillPrograms(collegeEl.value, '');
+            if (collegeEl.value) clearErrorMessage('college');
+        });
+    }
+    if (programEl) {
+        programEl.addEventListener('change', function () {
+            if (programEl.value) clearErrorMessage('program');
+        });
+    }
+    if (yearEl) {
+        yearEl.addEventListener('change', function () {
+            if (yearEl.value) clearErrorMessage('year_level');
+        });
+    }
+    if (rfidEl) {
+        var rfidTimeout;
+        rfidEl.addEventListener('input', function () {
+            this.value = (this.value || '').replace(/\s+/g, '').toUpperCase();
+            clearTimeout(rfidTimeout);
+            if (this.value === '') {
+                clearErrorMessage('rfid_uid');
+                return;
+            }
+            clearErrorMessage('rfid_uid');
+            if (!validateRfid()) return;
+            rfidTimeout = setTimeout(function () {
+                checkRfidExists(rfidEl.value);
+            }, 400);
+        });
+        rfidEl.addEventListener('blur', function () {
+            if ((this.value || '').trim() === '') {
+                clearErrorMessage('rfid_uid');
+                return;
+            }
+            if (validateRfid()) checkRfidExists(this.value);
+        });
+    }
+    if (btnStartCamera) btnStartCamera.addEventListener('click', startSchoolCamera);
+    if (btnCapturePhoto) btnCapturePhoto.addEventListener('click', captureSchoolPhoto);
+    if (btnRetakePhoto) btnRetakePhoto.addEventListener('click', closeSchoolCamera);
+    if (btnUploadPhoto) btnUploadPhoto.addEventListener('click', uploadSchoolPhoto);
+    if (photoFileEl) photoFileEl.addEventListener('change', handleSchoolPhotoFile);
+    window.addEventListener('pagehide', stopSchoolCamera);
+
     if (btnNext) {
         btnNext.addEventListener('click', function () {
-            if (currentStep === 1 && validateStep1()) {
+            var goToStep2 = function () {
                 currentStep = 2;
                 updateStepUI();
-                if (window.uiattendRegistrationSetDraftStep) window.uiattendRegistrationSetDraftStep(currentStep);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            };
+            if (currentStep === 1) {
+                if (validateStep1(goToStep2)) goToStep2();
+            } else if (currentStep === 2 && validateSchoolStep()) {
+                currentStep = 3;
+                updateStepUI();
                 window.scrollTo({ top: 0, behavior: 'smooth' });
             }
         });
@@ -1501,14 +1945,13 @@ document.addEventListener('DOMContentLoaded', function () {
             if (currentStep > 1) {
                 currentStep--;
                 updateStepUI();
-                if (window.uiattendRegistrationSetDraftStep) window.uiattendRegistrationSetDraftStep(currentStep);
             }
         });
     }
 
     if (btnCancel) {
         btnCancel.addEventListener('click', function () {
-            if (window.uiattendRegistrationClearDraft) window.uiattendRegistrationClearDraft();
+            stopSchoolCamera();
             if (typeof getHome === 'function') getHome();
             else window.location.href = './home.php';
         });
@@ -1517,7 +1960,7 @@ document.addEventListener('DOMContentLoaded', function () {
     if (btnSubmit && regForm) {
         btnSubmit.addEventListener('click', function (e) {
             e.preventDefault();
-            if (!validateStep2()) return;
+            if (!validateSchoolStep() || !validateStep2()) return;
 
             var existing = regForm.querySelector('input[name="submit"]');
             if (!existing) {
@@ -1541,11 +1984,12 @@ document.addEventListener('DOMContentLoaded', function () {
                 e.preventDefault();
                 return;
             }
-            if (!validateStep1() || !validateStep2()) {
+            if (!validateStep1() || !validateSchoolStep() || !validateStep2()) {
                 e.preventDefault();
             }
         });
     }
 
+    setPhotoMode(photoDataEl && photoDataEl.value ? 'captured' : 'idle');
     updateStepUI();
 });

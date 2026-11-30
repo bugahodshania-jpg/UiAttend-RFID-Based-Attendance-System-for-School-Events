@@ -366,6 +366,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$existingSuperAdminSession) {
     $_SESSION['auth_username'] = $user['username'];
     $_SESSION['auth_role'] = $sessionRole;
     $_SESSION['auth_started_at'] = time();
+    // Every sign-in starts outside admin mode: students land on their student dashboard and
+    // switch into an organization from the profile menu (server/switch_role.php).
+    unset($_SESSION['org_admin_mode'], $_SESSION['attendance_active_org_id'], $_SESSION['attendance_org_admin'], $_SESSION['attendance_org_name']);
     if ($sessionRole === 'SuperAdmin') {
         $_SESSION['sa_session_token'] = $saToken;
         if (function_exists('stretchSuperAdminPhpSession')) {

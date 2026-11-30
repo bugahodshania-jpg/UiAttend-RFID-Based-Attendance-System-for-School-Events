@@ -1,13 +1,21 @@
 <?php
 // Helper to send an OTP email via PHPMailer (Gmail SMTP).
 require_once __DIR__ . '/../vendor/autoload.php';
-require_once __DIR__ . '/mail_config.php';
+// mail_config.php holds the Gmail app password and is not in git.
+// Copy mail_config.example.php to mail_config.php and fill it in.
+if (is_file(__DIR__ . '/mail_config.php')) {
+    require_once __DIR__ . '/mail_config.php';
+} else {
+    error_log('UiAttend mail: server/mail_config.php is missing; copy mail_config.example.php and add the Gmail app password.');
+}
 
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\Exception;
 
 function uiattend_smtp_config($key) {
-    require_once __DIR__ . '/mail_config.php';
+    if (is_file(__DIR__ . '/mail_config.php')) {
+        require_once __DIR__ . '/mail_config.php';
+    }
     $config = $GLOBALS[$key] ?? [];
     return is_array($config) ? $config : [];
 }

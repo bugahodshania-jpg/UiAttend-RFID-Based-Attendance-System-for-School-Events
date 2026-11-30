@@ -38,8 +38,10 @@ function orgActor($db) {
     if (!$u || trim($u['first_name']??'')===''||trim($u['last_name']??'')===''||!$u['is_active'] || $u['is_blocked'] || $u['approval_status']!=='Approved') return null;
     if (in_array($u['role'],['Admin','SuperAdmin','User'],true) && (!orgEmailVerified($u) || $u['setup_required'] || $u['must_change_password'])) return null;
     if ($u['role']==='SuperAdmin' && !$u['is_superadmin_active']) return null;
-    // Existing session roles cannot override a current database role.
-    $_SESSION['auth_role']=$u['role']; return $u;
+    // Existing session roles cannot override a current database role. The one exception is
+    // admin mode: a student (User) acting as the admin of an organization they are assigned to
+    // (see attendanceEffectiveRole in attendance_admin_scope.php).
+    $_SESSION['auth_role']=function_exists('attendanceEffectiveRole')?attendanceEffectiveRole($db,(int)$u['id'],$u['role']):$u['role']; return $u;
 }
 function orgRequireActor($db) { $u=orgActor($db); if (!$u) throw new DomainException('Please sign in with an active, approved account.'); return $u; }
 function orgRequireSuper($db) { $u=orgRequireActor($db); if ($u['role']!=='SuperAdmin') throw new DomainException('Super Admin access required.'); return $u; }
@@ -131,7 +133,11 @@ function orgLegacyGuard($db) {
     http_response_code(401);exit('Your session expired or account access changed. Please sign in again.');
    }
   if(strpos($script,'/views/SuperAdmin/')!==false&&$actor['role']!=='SuperAdmin'){http_response_code(403);exit('Super Admin access required.');}
-  if(strpos($script,'/views/Admin/')!==false&&!in_array($actor['role'],['Admin','SuperAdmin'],true)){http_response_code(403);exit('Admin access required.');}
+  if(strpos($script,'/views/Admin/')!==false&&!in_array($_SESSION['auth_role']??'',['Admin','SuperAdmin'],true)){
+    // e.g. a student whose admin mode just ended: send page loads to their own dashboard.
+    if(($_SERVER['REQUEST_METHOD']??'GET')==='GET'){header('Location: /UiAttend/views/login.php');exit;}
+    http_response_code(403);exit('Admin access required.');
+  }
  }
  if(($_SERVER['REQUEST_METHOD']??'GET')==='POST'){try{orgCheckCsrf();}catch(DomainException $e){http_response_code(403);exit($e->getMessage());}}
  // Add tokens to existing forms without changing their visual design.
