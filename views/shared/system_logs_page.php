@@ -7,7 +7,7 @@ $roleMap = ['SuperAdmin' => 'Super Admin', 'Admin' => 'Admin', 'User' => 'Studen
 $roleLabel = $roleMap[$authRole] ?? ($isSuperLogs ? 'Super Admin' : 'Admin');
 $dashboardHref = $isSuperLogs ? 'SuperAdminDashboard.php' : 'AdminDashboard.php';
 $logsCss = $isSuperLogs ? '../../css/SuperAdmin/ActivityLogs.css?v=1.7' : '../../css/Admin/ActivityLogs.css?v=2.3';
-$logsJs = $isSuperLogs ? '../../javascript/SuperAdmin/ActivityLogs.js?v=1.8' : '../../javascript/Admin/ActivityLogs.js?v=2.1';
+$logsJs = $isSuperLogs ? '../../javascript/SuperAdmin/ActivityLogs.js?v=1.8.1' : '../../javascript/Admin/ActivityLogs.js?v=2.1.1';
 
 $firstName = '';
 $lastName = '';
@@ -273,6 +273,7 @@ function systemLogDisplayName($row) {
             </div>
             <div class="topbar-right">
                 <?php include __DIR__ . '/attendance_status_pill.php'; ?>
+                <script src="../../javascript/shared/table_page_size.js?v=1.1"></script>
                 <?php if ($isSuperLogs) { include __DIR__ . '/../SuperAdmin/_notification_bell.php'; } ?>
                 <div class="topbar-date">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

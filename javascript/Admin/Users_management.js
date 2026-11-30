@@ -73,7 +73,7 @@ document.addEventListener('DOMContentLoaded', function(){
     var stagingOnly = false;
     var query = '';
     var currentPage = 1;
-    var perPage = 8;
+    var perPage = window.UiPageSize ? UiPageSize.register('users-pagination', paginationEl, 10, function (size) { perPage = size; currentPage = 1; applyFilters(); }) : 10;
     var defaultTitle = listTitle ? listTitle.textContent : '';
     var defaultSubtitle = listSubtitle ? listSubtitle.textContent : '';
 

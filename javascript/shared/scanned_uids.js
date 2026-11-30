@@ -6,7 +6,7 @@
   if (!tbody) return;
 
   var currentPage = 1;
-  var perPage = 8;
+  var perPage = window.UiPageSize ? UiPageSize.register('scanned-pagination', pagination, 10, function (size) { perPage = size; currentPage = 1; applyPage(); }) : 10;
 
   function rows() {
     return Array.prototype.slice.call(tbody.querySelectorAll('tr')).filter(function (row) {

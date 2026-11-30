@@ -76,6 +76,6 @@ $attendanceExtraCss = [
 ];
 $attendanceExtraJs = [
     '../../javascript/shared_row_menu.js?v=1.0',
-    '../../javascript/shared/rfid_uids.js?v=1.2',
-    '../../javascript/shared/scanned_uids.js?v=1.1',
+    '../../javascript/shared/rfid_uids.js?v=1.2.1',
+    '../../javascript/shared/scanned_uids.js?v=1.1.1',
 ];

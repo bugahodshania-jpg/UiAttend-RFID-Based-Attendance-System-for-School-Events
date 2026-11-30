@@ -686,6 +686,7 @@ function reqInitial($label) {
             </div>
             <div class="topbar-right">
                 <?php include __DIR__ . '/../shared/attendance_status_pill.php'; ?>
+                <script src="../../javascript/shared/table_page_size.js?v=1.1"></script>
                 <?php include __DIR__ . '/_notification_bell.php'; ?>
                 <div class="topbar-date">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1109,7 +1110,7 @@ function reqInitial($label) {
     </div>
 
     <script src="../../javascript/shared/notifications.js?v=1.2"></script>
-    <script src="../../javascript/SuperAdmin/DeleteRequest.js?v=1.12"></script>
+    <script src="../../javascript/SuperAdmin/DeleteRequest.js?v=1.12.1"></script>
     <script src="../../javascript/shared_row_menu.js?v=1.0"></script>
     <script src="../../javascript/shared_password_confirm.js?v=4"></script>
     <script src="../../javascript/shared/deletion_reason.js?v=1.0"></script>

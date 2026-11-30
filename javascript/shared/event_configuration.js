@@ -12,7 +12,7 @@
   var table = document.getElementById('event-schedule-table');
   var pagination = document.getElementById('event-pagination');
   var currentPage = 1;
-  var perPage = 8;
+  var perPage = window.UiPageSize ? UiPageSize.register('event-pagination', pagination, 10, function (size) { perPage = size; currentPage = 1; applyFilters(); }) : 10;
   var tabs = Array.prototype.slice.call(document.querySelectorAll('.event-tab'));
   var toast = document.getElementById('event-toast');
   var toastClose = document.getElementById('event-toast-close');

@@ -77,5 +77,5 @@ $attendanceExtraJs = [
     '../../javascript/shared/live_attendance.js?v=1.6',
     '../../javascript/shared/deletion_proof.js?v=1.1',
     '../../javascript/shared/deletion_reason.js?v=1.0',
-    '../../javascript/shared/attendance_records.js?v=1.8',
+    '../../javascript/shared/attendance_records.js?v=1.8.1',
 ];

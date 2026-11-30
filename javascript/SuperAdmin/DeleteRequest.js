@@ -63,7 +63,7 @@ document.addEventListener('DOMContentLoaded', function(){
     var activeStatus = filterSel.value;
     var query = '';
     var currentPage = 1;
-    var perPage = 8;
+    var perPage = window.UiPageSize ? UiPageSize.register('requests-pagination', paginationEl, 10, function (size) { perPage = size; currentPage = 1; applyFilters(); }) : 10;
 
     function getFilteredRows() {
       var q = query.trim().toLowerCase();

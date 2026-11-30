@@ -80,7 +80,7 @@ document.addEventListener('DOMContentLoaded', function(){
     var dateFrom = '';
     var dateTo = '';
     var currentPage = 1;
-    var perPage = 8;
+    var perPage = window.UiPageSize ? UiPageSize.register('logs-pagination', paginationEl, 10, function (size) { perPage = size; currentPage = 1; applyFilters(); }) : 10;
 
     try {
       var params = new URLSearchParams(window.location.search);

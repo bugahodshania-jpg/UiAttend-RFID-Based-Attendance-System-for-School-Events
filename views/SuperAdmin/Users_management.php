@@ -508,7 +508,7 @@ if ($connect) {
     }
 
     /* Only approved users */
-    $res = mysqli_query($connect, "SELECT u.id, u.user_id, u.must_change_password, u.setup_required, u.first_name, u.middle_name, u.last_name, u.extension_name, u.date_of_birth, u.age, u.sex, u.username, u.email, u.role, u.is_active, u.is_blocked, u.is_superadmin_active, u.created_at, u.updated_at, u.approval_status, usi.rfid_uid, usi.college, usi.program, usi.year_level, ua.street, ua.barangay, ua.city_municipality, ua.province, ua.country, ua.zip_code, usq.created_at AS security_created, usq.updated_at AS security_updated, CASE WHEN usq.user_id IS NULL THEN 0 ELSE 1 END AS has_security_questions, CASE WHEN ll.user_id IS NULL THEN 0 ELSE 1 END AS has_logged_in FROM users u LEFT JOIN user_security_questions usq ON usq.user_id = u.id LEFT JOIN user_addresses ua ON ua.user_id = u.id LEFT JOIN user_school_info usi ON usi.user_id = u.id LEFT JOIN (SELECT DISTINCT user_id FROM login_logs WHERE login_status = 'Success') ll ON ll.user_id = u.id WHERE u.approval_status = 'Approved' ORDER BY u.user_id ASC, u.id ASC");
+    $res = mysqli_query($connect, "SELECT u.id, u.user_id, u.must_change_password, u.setup_required, u.first_name, u.middle_name, u.last_name, u.extension_name, u.date_of_birth, u.age, u.sex, u.username, u.email, u.role, u.is_active, u.is_blocked, u.is_superadmin_active, u.created_at, u.updated_at, u.approval_status, usi.rfid_uid, usi.college, usi.program, usi.year_level, ua.street, ua.barangay, ua.city_municipality, ua.province, ua.country, ua.zip_code, usq.created_at AS security_created, usq.updated_at AS security_updated, CASE WHEN usq.user_id IS NULL THEN 0 ELSE 1 END AS has_security_questions, CASE WHEN ll.user_id IS NULL THEN 0 ELSE 1 END AS has_logged_in FROM users u LEFT JOIN user_security_questions usq ON usq.user_id = u.id LEFT JOIN user_addresses ua ON ua.user_id = u.id LEFT JOIN user_school_info usi ON usi.user_id = u.id LEFT JOIN (SELECT DISTINCT user_id FROM login_logs WHERE login_status = 'Success') ll ON ll.user_id = u.id WHERE u.approval_status = 'Approved' ORDER BY u.created_at DESC, u.id DESC");
     if ($res) {
         while ($row = mysqli_fetch_assoc($res)) {
             $row['admin_privileges'] = ($row['role'] === 'Admin' || $row['role'] === 'SuperAdmin') ? getAdminPrivileges($connect, (int)$row['id']) : [];
@@ -784,6 +784,7 @@ function statusClass($active) {
             </div>
             <div class="topbar-right">
                 <?php include __DIR__ . '/../shared/attendance_status_pill.php'; ?>
+                <script src="../../javascript/shared/table_page_size.js?v=1.1"></script>
                 <?php include __DIR__ . '/_notification_bell.php'; ?>
                 <div class="topbar-date">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1872,7 +1873,7 @@ function statusClass($active) {
     </script>
     <script src="../../javascript/shared/notifications.js?v=1.2"></script>
     <script type="application/json" id="school-catalog"><?php echo json_encode(attendanceSchoolCatalog(), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?></script>
-    <script src="../../javascript/SuperAdmin/Users_management.js?v=5.20"></script>
+    <script src="../../javascript/SuperAdmin/Users_management.js?v=5.20.1"></script>
     <script src="../../javascript/shared/deletion_reason.js?v=1.0"></script>
     <script src="../../javascript/shared/superadmin_deletion_reason.js?v=1"></script>
     <script src="../../javascript/shared/user_edit_validation.js?v=2"></script>

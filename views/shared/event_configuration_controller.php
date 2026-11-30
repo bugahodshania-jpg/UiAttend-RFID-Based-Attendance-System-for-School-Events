@@ -328,7 +328,7 @@ if ($showEventRequests && $isEventAdmin) {
 }
 $attendanceExtraJs[] = $showEventRequests
     ? '../../javascript/shared/event_configuration_requests.js?v=1.5'
-    : '../../javascript/shared/event_configuration.js?v=2.0';
+    : '../../javascript/shared/event_configuration.js?v=2.0.1';
 
 if (!function_exists('eventConfigOld')) {
     function eventConfigOld($key, $default = '') {

@@ -930,7 +930,7 @@ function orgRegScopeFields($prefix, $catalog, $old, $locked = false) {
     var orgTable = document.getElementById('org-admins-table');
     var orgPagination = document.getElementById('org-admins-pagination');
     var orgPage = 1;
-    var orgPerPage = 8;
+    var orgPerPage = window.UiPageSize ? UiPageSize.register('org-admins-pagination', orgPagination, 10, function (size) { orgPerPage = size; orgPage = 1; applyOrgPage(); }) : 10;
     function orgRows() {
         if (!orgTable) return [];
         return Array.prototype.slice.call(orgTable.querySelectorAll('tbody tr[data-org-row]'));

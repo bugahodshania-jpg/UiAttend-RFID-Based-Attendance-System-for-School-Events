@@ -446,6 +446,7 @@ function statusClass($active) {
             </div>
             <div class="topbar-right">
                 <?php include __DIR__ . '/../shared/attendance_status_pill.php'; ?>
+                <script src="../../javascript/shared/table_page_size.js?v=1.1"></script>
                 <div class="topbar-date">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <rect x="3" y="4" width="18" height="18" rx="2"></rect>
@@ -1147,7 +1148,7 @@ function statusClass($active) {
 
     <script src="../../javascript/shared/deletion_proof.js?v=1.1"></script>
     <script src="../../javascript/shared/deletion_reason.js?v=1.0"></script>
-    <script src="../../javascript/Admin/Users_management.js?v=5.0"></script>
+    <script src="../../javascript/Admin/Users_management.js?v=5.0.1"></script>
     <script src="../../javascript/shared/user_edit_validation.js?v=2"></script>
     <script src="../../javascript/shared_row_menu.js?v=1.0"></script>
     <script src="../../javascript/shared/temporary_credentials.js?v=1"></script>

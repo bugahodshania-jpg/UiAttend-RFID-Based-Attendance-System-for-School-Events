@@ -8,7 +8,7 @@
   var tbody = table ? table.querySelector('tbody') : null;
   var pagination = document.getElementById('records-pagination');
   var currentPage = 1;
-  var perPage = 8;
+  var perPage = window.UiPageSize ? UiPageSize.register('records-pagination', pagination, 10, function (size) { perPage = size; currentPage = 1; applyFilters(); }) : 10;
   var liveModal = document.getElementById('live-scan-modal');
   var openLive = document.getElementById('open-live-scan');
   var closeLive = document.getElementById('live-scan-close');
