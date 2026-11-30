@@ -20,7 +20,7 @@ $vs = isset($_GET['viewsource']) ? '?viewsource=1' : '';
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>UiAttend</title>
-  <link rel="stylesheet" href="../css/home.css?v=2.2">
+  <link rel="stylesheet" href="../css/home.css?v=2.10">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
 <body>
@@ -35,45 +35,91 @@ $vs = isset($_GET['viewsource']) ? '?viewsource=1' : '';
         </div>
       </a>
       <nav class="nav-menu">
-        <a href="home.php" class="nav-item active">Home</a>
+        <a href="#home" class="nav-item active" aria-current="true">Home</a>
         <a href="#features" class="nav-item">Features</a>
         <a href="#how-it-works" class="nav-item">How it works</a>
-        <a href="#" class="nav-item">About</a>
-        <a href="#" class="nav-item">Contact</a>
       </nav>
       <div class="nav-actions">
         <a href="login.php" class="btn-signin">Sign In</a>
         <a href="register.php" class="btn-getstarted">Get Started</a>
       </div>
-      <button class="menu-toggle" aria-label="Toggle menu">
+      <button class="menu-toggle" aria-label="Toggle menu" aria-expanded="false">
         <span></span><span></span><span></span>
       </button>
     </div>
   </header>
 
-  <section class="hero">
+  <section class="hero" id="home">
     <div class="hero-bg-shape shape-1"></div>
     <div class="hero-bg-shape shape-2"></div>
     <div class="hero-container">
       <div class="hero-left">
         <h2 class="hero-heading">
-          Smart attendance<br>made <span class="gradient-text">simple.</span>
+          Tap your ID.<br>You're <span class="gradient-text">marked present.</span>
         </h2>
         <p class="hero-description">
-          UiAttend is a smart attendance system that helps you record, track, and analyze attendance effortlessly and accurately.
+          UiAttend records event attendance with one RFID card tap. Each scan is sorted as On Time, Late, or Absent from the event schedule, and students and organization admins see it right away.
         </p>
         <div class="hero-buttons">
           <a href="register.php" class="btn-primary">
             Get Started <span class="arrow">&rarr;</span>
           </a>
-          <a href="#features" class="btn-secondary">
-            Learn More <span class="arrow">&rarr;</span>
+          <a href="#how-it-works" class="btn-secondary">
+            See how it works <span class="arrow">&rarr;</span>
           </a>
         </div>
+        <ul class="hero-points">
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>One tap per student, no sign-in sheets</li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>Status set by the event's Start, Late, and Absent times</li>
+          <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>Records students can check from their own account</li>
+        </ul>
       </div>
       <div class="hero-right">
-        <div class="dashboard-mockup">
-          <img src="../images/system_homepage_image.png" alt="UiAttend Dashboard" class="dashboard-img">
+        <div class="scan-demo" aria-label="Example of UiAttend recording RFID scans at a school event" role="img">
+          <div class="scanner">
+            <div class="scanner-top">
+              <span class="scanner-brand"><img src="../images/system_logo.png" alt=""> UiAttend Terminal</span>
+              <span class="scanner-online"><span class="live-dot"></span>Online</span>
+            </div>
+            <div class="scanner-event">
+              <span class="scanner-label">Now recording</span>
+              <strong>General Assembly</strong>
+              <span class="scanner-meta">Morning · Sign in · 7:30 – 8:30 AM</span>
+            </div>
+            <div class="scanner-tap">
+              <div class="tap-rings" aria-hidden="true"><span></span><span></span><span></span></div>
+              <div class="tap-card" aria-hidden="true">
+                <span class="tap-card-chip"></span>
+                <span class="tap-card-line"></span>
+                <span class="tap-card-line short"></span>
+              </div>
+              <p class="tap-text" id="demo-tap-text">Tap your ID card</p>
+            </div>
+            <div class="scanner-result" id="demo-result">
+              <span class="result-badge" id="demo-result-badge">On Time</span>
+              <span class="result-name" id="demo-result-name">Juan Dela Cruz</span>
+            </div>
+          </div>
+
+          <div class="scan-feed">
+            <div class="feed-head">
+              <div>
+                <strong>Live scans</strong>
+                <span>General Assembly</span>
+              </div>
+              <span class="feed-live"><span class="live-dot"></span>LIVE</span>
+            </div>
+            <div class="feed-stats">
+              <div><b id="demo-ontime">112</b><span>On Time</span></div>
+              <div><b id="demo-late">14</b><span>Late</span></div>
+              <div><b id="demo-total">126</b><span>Scanned</span></div>
+            </div>
+            <ul class="feed-list" id="demo-feed">
+              <li><span class="feed-avatar">MS</span><span class="feed-who"><b>Maria Santos</b><small>BSIT · 3rd year</small></span><span class="feed-when">7:41 AM</span><span class="pill pill-ontime">On Time</span></li>
+              <li><span class="feed-avatar">RJ</span><span class="feed-who"><b>Ryan Jimenez</b><small>BSCE · 2nd year</small></span><span class="feed-when">7:40 AM</span><span class="pill pill-ontime">On Time</span></li>
+              <li><span class="feed-avatar">AL</span><span class="feed-who"><b>Ana Lopez</b><small>BSEd · 1st year</small></span><span class="feed-when">7:39 AM</span><span class="pill pill-ontime">On Time</span></li>
+            </ul>
+          </div>
         </div>
       </div>
     </div>
@@ -115,7 +161,7 @@ $vs = isset($_GET['viewsource']) ? '?viewsource=1' : '';
           </div>
         </div>
         <div class="feature-card">
-          <div class="feature-icon icon-purple">
+          <div class="feature-icon icon-navy">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
               <polyline points="14 2 14 8 20 8"></polyline>
@@ -249,21 +295,21 @@ $vs = isset($_GET['viewsource']) ? '?viewsource=1' : '';
           <span class="how-step-num">04</span>
           <div class="how-art" aria-hidden="true">
             <svg viewBox="0 0 280 180" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <rect x="8" y="18" width="264" height="148" rx="18" fill="#f5f3ff"/>
-              <rect x="70" y="32" width="140" height="116" rx="16" fill="#fff" stroke="#ddd6fe" stroke-width="1.5"/>
-              <rect x="82" y="44" width="116" height="18" rx="9" fill="#8b5cf6"/>
-              <circle cx="96" cy="53" r="5" fill="#ede9fe"/>
-              <rect x="108" y="48" width="64" height="6" rx="3" fill="#c4b5fd"/>
+              <rect x="8" y="18" width="264" height="148" rx="18" fill="#eef3f9"/>
+              <rect x="70" y="32" width="140" height="116" rx="16" fill="#fff" stroke="#dbeafe" stroke-width="1.5"/>
+              <rect x="82" y="44" width="116" height="18" rx="9" fill="#0f2a4a"/>
+              <circle cx="96" cy="53" r="5" fill="#eef3f9"/>
+              <rect x="108" y="48" width="64" height="6" rx="3" fill="#93c5fd"/>
               <rect x="86" y="74" width="108" height="10" rx="5" fill="#e2e8f0"/>
-              <rect x="86" y="92" width="70" height="8" rx="4" fill="#c4b5fd"/>
+              <rect x="86" y="92" width="70" height="8" rx="4" fill="#93c5fd"/>
               <rect x="162" y="90" width="32" height="12" rx="6" fill="#dcfce7"/>
-              <rect x="86" y="110" width="70" height="8" rx="4" fill="#ddd6fe"/>
+              <rect x="86" y="110" width="70" height="8" rx="4" fill="#dbeafe"/>
               <rect x="162" y="108" width="32" height="12" rx="6" fill="#dcfce7"/>
-              <circle cx="48" cy="118" r="22" fill="#ddd6fe"/>
-              <circle cx="48" cy="110" r="8" fill="#7c3aed"/>
-              <path d="M32 138c4-12 10-16 16-16s12 4 16 16" fill="#7c3aed"/>
-              <path d="M54 86c8-6 18-8 28-6" stroke="#8b5cf6" stroke-width="2" stroke-linecap="round"/>
-              <path d="M74 74l10 8-4 10" fill="none" stroke="#8b5cf6" stroke-width="2" stroke-linecap="round"/>
+              <circle cx="48" cy="118" r="22" fill="#dbeafe"/>
+              <circle cx="48" cy="110" r="8" fill="#0b1f38"/>
+              <path d="M32 138c4-12 10-16 16-16s12 4 16 16" fill="#0b1f38"/>
+              <path d="M54 86c8-6 18-8 28-6" stroke="#0f2a4a" stroke-width="2" stroke-linecap="round"/>
+              <path d="M74 74l10 8-4 10" fill="none" stroke="#0f2a4a" stroke-width="2" stroke-linecap="round"/>
             </svg>
           </div>
           <h4>Students view records</h4>
@@ -276,12 +322,37 @@ $vs = isset($_GET['viewsource']) ? '?viewsource=1' : '';
   <section class="stats">
     <div class="stats-container">
       <div class="stats-left">
-        <h3>Trusted by educators and institutions</h3>
-        <p>Join schools and organizations that trust UiAttend every day.</p>
+        <h3>Built for school events at Caraga State University – Cabadbaran Campus</h3>
+        <p>The RFID reader at the venue sends every tap straight to the records that admins and students see.</p>
       </div>
       <div class="stats-right">
         <div class="stat-item">
           <div class="stat-icon icon-blue-bg">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="5" width="20" height="14" rx="2"></rect>
+              <line x1="2" y1="10" x2="22" y2="10"></line>
+              <line x1="6" y1="15" x2="10" y2="15"></line>
+            </svg>
+          </div>
+          <div>
+            <span class="stat-value">1 tap</span>
+            <span class="stat-label">RFID check-in per student</span>
+          </div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-icon icon-green-bg">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <polyline points="12 6 12 12 16 14"></polyline>
+            </svg>
+          </div>
+          <div>
+            <span class="stat-value">3 statuses</span>
+            <span class="stat-label">On Time, Late, Absent</span>
+          </div>
+        </div>
+        <div class="stat-item">
+          <div class="stat-icon icon-teal-bg">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
               <circle cx="9" cy="7" r="4"></circle>
@@ -290,33 +361,8 @@ $vs = isset($_GET['viewsource']) ? '?viewsource=1' : '';
             </svg>
           </div>
           <div>
-            <span class="stat-value">10K+</span>
-            <span class="stat-label">Active Users</span>
-          </div>
-        </div>
-        <div class="stat-item">
-          <div class="stat-icon icon-green-bg">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M3 21h18"></path>
-              <path d="M5 21V7l8-4v18"></path>
-              <path d="M19 21V11l-6-4"></path>
-            </svg>
-          </div>
-          <div>
-            <span class="stat-value">500+</span>
-            <span class="stat-label">Institutions</span>
-          </div>
-        </div>
-        <div class="stat-item">
-          <div class="stat-icon icon-teal-bg">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10"></circle>
-              <polyline points="12 6 12 12 16 14"></polyline>
-            </svg>
-          </div>
-          <div>
-            <span class="stat-value">99.9%</span>
-            <span class="stat-label">Uptime</span>
+            <span class="stat-value">3 roles</span>
+            <span class="stat-label">Super Admin, Admin, Student</span>
           </div>
         </div>
       </div>
@@ -340,6 +386,127 @@ $vs = isset($_GET['viewsource']) ? '?viewsource=1' : '';
     </div>
   </footer>
 
+  <script>
+  // Header menu: underline follows the section in view; phone menu toggle.
+  (function () {
+    var navbar = document.querySelector('.navbar');
+    var links = Array.prototype.slice.call(document.querySelectorAll('.nav-menu .nav-item[href^="#"]'));
+    var toggle = document.querySelector('.menu-toggle');
+
+    function setActive(hash) {
+      links.forEach(function (a) {
+        var on = a.getAttribute('href') === hash;
+        a.classList.toggle('active', on);
+        if (on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
+      });
+    }
+
+    // Sections that exist on this page, in page order.
+    var targets = links.map(function (a) {
+      var id = a.getAttribute('href').slice(1);
+      return id ? document.getElementById(id) : null;
+    }).filter(Boolean);
+
+    var lock = 0; // after a click, let the smooth scroll finish before scroll-spy takes over
+    links.forEach(function (a) {
+      a.addEventListener('click', function () {
+        if (a.getAttribute('href').length > 1 && document.getElementById(a.getAttribute('href').slice(1))) {
+          setActive(a.getAttribute('href'));
+          lock = Date.now() + 900;
+        }
+        if (navbar) { navbar.classList.remove('nav-open'); }
+        if (toggle) { toggle.setAttribute('aria-expanded', 'false'); }
+      });
+    });
+
+    function spy() {
+      if (Date.now() < lock || !targets.length) return;
+      var line = (navbar ? navbar.offsetHeight : 0) + 120;
+      var current = targets[0];
+      targets.forEach(function (el) {
+        if (el.getBoundingClientRect().top <= line) current = el;
+      });
+      // At the very bottom of the page, the last section is the one being read.
+      if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) current = targets[targets.length - 1];
+      setActive('#' + current.id);
+    }
+    var ticking = false;
+    window.addEventListener('scroll', function () {
+      if (ticking) return;
+      ticking = true;
+      window.requestAnimationFrame(function () { ticking = false; spy(); });
+    }, { passive: true });
+    spy();
+
+    if (toggle && navbar) {
+      toggle.addEventListener('click', function () {
+        var open = navbar.classList.toggle('nav-open');
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+      });
+    }
+  })();
+
+  // Hero demo: sample (made-up) students tapping in, in step with the card animation.
+  (function () {
+    var feed = document.getElementById('demo-feed');
+    if (!feed || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+    var people = [
+      ['Juan Dela Cruz', 'BSIT · 2nd year', 'On Time'],
+      ['Kristine Bautista', 'BSEd · 3rd year', 'On Time'],
+      ['Mark Villanueva', 'BSCE · 1st year', 'Late'],
+      ['Angela Reyes', 'BSIT · 4th year', 'On Time'],
+      ['Paolo Garcia', 'BSBA · 2nd year', 'On Time'],
+      ['Liza Mendoza', 'BSEd · 1st year', 'Late'],
+      ['Carlo Navarro', 'BSIT · 3rd year', 'On Time']
+    ];
+    var result = document.getElementById('demo-result');
+    var resultBadge = document.getElementById('demo-result-badge');
+    var resultName = document.getElementById('demo-result-name');
+    var onTimeEl = document.getElementById('demo-ontime');
+    var lateEl = document.getElementById('demo-late');
+    var totalEl = document.getElementById('demo-total');
+    var i = 0, minute = 42;
+
+    function initials(name) {
+      return name.split(' ').filter(Boolean).map(function (p) { return p[0]; }).slice(0, 2).join('').toUpperCase();
+    }
+    function add(text, tag, cls) {
+      var el = document.createElement(tag);
+      if (cls) el.className = cls;
+      el.textContent = text;
+      return el;
+    }
+    function scan() {
+      var p = people[i++ % people.length];
+      var late = p[2] === 'Late';
+      var time = (minute < 60 ? '7:' + (minute < 10 ? '0' : '') + minute : '8:' + ('0' + (minute - 60)).slice(-2)) + ' AM';
+      minute = minute >= 75 ? 42 : minute + 1;
+
+      result.classList.toggle('is-late', late);
+      resultBadge.textContent = p[2];
+      resultName.textContent = p[0];
+
+      var li = document.createElement('li');
+      li.className = 'is-new';
+      li.appendChild(add(initials(p[0]), 'span', 'feed-avatar'));
+      var who = add('', 'span', 'feed-who');
+      who.appendChild(add(p[0], 'b'));
+      who.appendChild(add(p[1], 'small'));
+      li.appendChild(who);
+      li.appendChild(add(time, 'span', 'feed-when'));
+      li.appendChild(add(p[2], 'span', 'pill ' + (late ? 'pill-late' : 'pill-ontime')));
+      feed.insertBefore(li, feed.firstChild);
+      while (feed.children.length > 3) feed.removeChild(feed.lastChild);
+      setTimeout(function () { li.classList.remove('is-new'); }, 1800);
+
+      var counter = late ? lateEl : onTimeEl;
+      counter.textContent = parseInt(counter.textContent, 10) + 1;
+      totalEl.textContent = parseInt(totalEl.textContent, 10) + 1;
+    }
+    // The card reaches the reader about 1.1s into each 2.4s tap animation.
+    setTimeout(function () { scan(); setInterval(scan, 2400); }, 1100);
+  })();
+  </script>
   <script src="../javascript/routing.js"></script>
 </body>
 </html>
