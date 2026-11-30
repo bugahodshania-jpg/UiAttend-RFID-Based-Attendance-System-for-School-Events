@@ -9,7 +9,8 @@ if (!empty($GLOBALS['uiattendStatusPillRendered'])) {
 }
 $GLOBALS['uiattendStatusPillRendered'] = true;
 ?>
-<div class="att-status" id="att-status" data-state="checking">
+<?php $attStatusRound = in_array((string)($_SESSION['auth_role'] ?? ''), ['User', 'Student'], true); ?>
+<div class="att-status<?php echo $attStatusRound ? ' att-status-round' : ''; ?>" id="att-status" data-state="checking">
     <button type="button" class="att-status-btn" id="att-status-btn" aria-haspopup="true" aria-expanded="false" aria-controls="att-status-panel">
         <span class="att-status-dot" aria-hidden="true"></span>
         <span class="att-status-label" id="att-status-label">Checking…</span>
@@ -30,14 +31,19 @@ $GLOBALS['uiattendStatusPillRendered'] = true;
     </div>
 </div>
 <style>
-.att-status { position: relative; }
+/* Admin and Student pages do not lay out the header's right side; keep the badge
+   beside the date (and the notification bell) on one line everywhere. */
+.topbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: nowrap; }
+.att-status { position: relative; flex: none; }
 .att-status-btn {
     display: inline-flex; align-items: center; gap: 8px;
-    padding: 7px 14px; border-radius: 2px;
+    padding: 7px 16px; border-radius: 2px; line-height: 1.4;
     border: 1px solid var(--att-border, #e2e8f0); background: var(--att-bg, #f8fafc);
     color: var(--att-fg, #475569); font: inherit; font-size: 0.8rem; font-weight: 600;
     cursor: pointer; white-space: nowrap; transition: background .2s, border-color .2s, color .2s;
 }
+/* Student pages use a rounded date box, so the badge matches it there. */
+.att-status-round .att-status-btn { border-radius: 999px; }
 .att-status-btn:hover { filter: brightness(0.98); }
 .att-status-btn:focus-visible { outline: 2px solid #2563eb; outline-offset: 2px; }
 .att-status-dot {
