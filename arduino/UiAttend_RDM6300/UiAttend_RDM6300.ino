@@ -32,7 +32,7 @@ const char *WIFI_SSID = "ESP32_HOTSPOT";
 const char *WIFI_PASS = "onetwoeight";
 const char *SERVER_HOST = "192.168.137.1";
 const uint16_t SERVER_PORT = 80;
-const char *SERVER_PATH = "/UiAttend/server/device_attendance.php";
+const char *SERVER_PATH = "/UiAttend_system/server/device_attendance.php";
 const char *DEVICE_TOKEN = "uiattend-rfid-2026";
 
 // TFT — hardware SPI
@@ -54,8 +54,12 @@ const char *DEVICE_TOKEN = "uiattend-rfid-2026";
 #define RFID_RX 16
 #define RFID_TX 17
 
-// Passive buzzer + to GPIO 21, buzzer - to GND
-#define BUZZER_PIN 21
+// Buzzer + to GPIO 13, buzzer - to GND
+#define BUZZER_PIN 13
+const bool BUZZER_PASSIVE = false;   // true for a passive buzzer (needs a tone)
+const uint8_t BUZZER_ON_LEVEL = HIGH; // LOW for low-trigger buzzer modules
+const uint16_t BUZZER_TONE_HZ = 2700; // passive buzzer only
+#define BUZZER_OFF_LEVEL (BUZZER_ON_LEVEL == HIGH ? LOW : HIGH)
 
 #define COLOR_BG 0xFFFF
 #define COLOR_HEADER 0x0AE5
@@ -509,10 +513,20 @@ void pollSchedule(bool redraw) {
   }
 }
 
+// freq is kept so the scan patterns read the same; beeps differ by count and length.
 void buzz(unsigned int freq, unsigned int ms) {
-  tone(BUZZER_PIN, freq, ms);
-  delay(ms + 50);
-  noTone(BUZZER_PIN);
+  (void)freq;
+  if (BUZZER_PASSIVE) {
+    tone(BUZZER_PIN, BUZZER_TONE_HZ, ms);
+    delay(ms + 50);
+    noTone(BUZZER_PIN);
+    digitalWrite(BUZZER_PIN, BUZZER_OFF_LEVEL);
+  } else {
+    digitalWrite(BUZZER_PIN, BUZZER_ON_LEVEL);
+    delay(ms);
+    digitalWrite(BUZZER_PIN, BUZZER_OFF_LEVEL);
+    delay(50);
+  }
 }
 
 void playBeeps(unsigned int freq, unsigned int ms, uint8_t count, unsigned int gap) {
@@ -787,7 +801,7 @@ void setup() {
   tft.fillScreen(COLOR_BG);
 
   pinMode(BUZZER_PIN, OUTPUT);
-  digitalWrite(BUZZER_PIN, LOW);
+  digitalWrite(BUZZER_PIN, BUZZER_OFF_LEVEL); // silent at boot, also for low-trigger modules
   Serial2.begin(9600, SERIAL_8N1, RFID_RX, RFID_TX);
   showBoot("Connecting WiFi...");
   if (!connectWifi()) {

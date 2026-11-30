@@ -9,6 +9,7 @@ require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/live_attendance.php';
 require_once __DIR__ . '/attendance_records.php';
 require_once __DIR__ . '/scanned_uids.php';
+require_once __DIR__ . '/attendance_status_lib.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
@@ -25,24 +26,7 @@ function deviceAttendanceAuthorized() {
 }
 
 function deviceAttendanceCurrentEvent($connect) {
-    $events = liveAttendanceTodayEvents($connect);
-    $now = time();
-    $best = null;
-    $bestStart = 0;
-    foreach ($events as $event) {
-        $start = attendanceEventWindowTimestamp($event, 'time_start', $now);
-        $absent = attendanceEventWindowTimestamp($event, 'time_absent', $now);
-        if (!$start || !$absent) {
-            continue;
-        }
-        if ($now >= $start && $now <= ($absent + 3600)) {
-            if ($best === null || $start >= $bestStart) {
-                $best = $event;
-                $bestStart = $start;
-            }
-        }
-    }
-    return $best;
+    return attendanceCurrentOpenEvent($connect);
 }
 
 function deviceAttendanceEventFields($event) {
@@ -146,6 +130,8 @@ if (!$connect) {
 ensureAttendanceRecordsTable($connect);
 
 $action = (string)($_POST['action'] ?? $_GET['action'] ?? 'poll');
+// Every authorized request (15-second poll or card tap) marks this reader as online.
+recordRfidDeviceHeartbeat($connect, $action);
 $event = deviceAttendanceCurrentEvent($connect);
 
 if ($action === 'poll') {

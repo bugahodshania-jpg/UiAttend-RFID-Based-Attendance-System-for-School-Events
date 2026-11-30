@@ -453,6 +453,7 @@ function trendLabel($pct) {
                 <h3 class="topbar-title">Super Admin Dashboard</h3>
             </div>
             <div class="topbar-right">
+                <?php include __DIR__ . '/../shared/attendance_status_pill.php'; ?>
                 <?php include __DIR__ . '/_notification_bell.php'; ?>
                 <div class="topbar-date">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
