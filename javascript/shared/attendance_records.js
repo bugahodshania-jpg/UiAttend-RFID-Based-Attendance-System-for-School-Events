@@ -5,6 +5,11 @@
   var statusFilter = document.getElementById('records-status-filter');
   var userSearch = document.getElementById('records-user-search');
   var clearBtn = document.getElementById('records-clear-filters');
+  var tabBar = document.querySelector('.records-tabs');
+  var tabButtons = tabBar ? Array.prototype.slice.call(tabBar.querySelectorAll('[data-records-tab]')) : [];
+  var todayDate = tabBar ? tabBar.getAttribute('data-today') || '' : '';
+  var activeTab = tabBar ? 'today' : 'all';
+  var dateField = document.querySelector('.records-date-field');
   var table = document.getElementById('attendance-records-table');
   var tbody = table ? table.querySelector('tbody') : null;
   var pagination = document.getElementById('records-pagination');
@@ -69,7 +74,9 @@
 
     dataRows.forEach(function (row) {
       var eventOk = eventValue === 'All' || row.getAttribute('data-event') === eventValue;
-      var dateOk = !dateValue || row.getAttribute('data-date') === dateValue;
+      var rowDate = row.getAttribute('data-date');
+      var tabOk = activeTab !== 'today' || rowDate === todayDate;
+      var dateOk = activeTab === 'today' || !dateValue || rowDate === dateValue;
       var signInTime = row.getAttribute('data-sign-in-time') || '';
       var signOutTime = row.getAttribute('data-sign-out-time') || '';
       var timeOk = !timeValue || signInTime === timeValue || signOutTime === timeValue;
@@ -79,7 +86,7 @@
       var userId = row.getAttribute('data-user-id') || '';
       var rfid = row.getAttribute('data-rfid') || '';
       var userOk = !userValue || userId.indexOf(userValue) !== -1 || rfid.indexOf(userValue) !== -1;
-      if (eventOk && dateOk && timeOk && statusOk && userOk) matched.push(row);
+      if (tabOk && eventOk && dateOk && timeOk && statusOk && userOk) matched.push(row);
     });
 
     var totalPages = Math.max(1, Math.ceil(matched.length / perPage));
@@ -97,9 +104,10 @@
       empty.hidden = hasSourceRows ? matched.length > 0 : false;
       var emptyCell = empty.querySelector('.empty-state');
       if (emptyCell) {
-        emptyCell.textContent = hasSourceRows
-          ? 'No attendance records match these filters.'
-          : 'No attendance records yet.';
+        var todayEmpty = activeTab === 'today' && !dataRows.some(function (row) { return row.getAttribute('data-date') === todayDate; });
+        emptyCell.textContent = !hasSourceRows
+          ? 'No attendance records yet.'
+          : (todayEmpty ? 'No attendance recorded for today\'s events yet.' : 'No attendance records match these filters.');
       }
     }
     renderPagination(matched.length);
@@ -118,6 +126,30 @@
     currentPage = 1;
     applyFilters();
   }
+
+  // Today's tab fixes the date, so the date filter is hidden there.
+  function selectTab(name) {
+    activeTab = name;
+    tabButtons.forEach(function (btn) {
+      var on = btn.getAttribute('data-records-tab') === name;
+      btn.classList.toggle('active', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    if (dateField) dateField.hidden = name === 'today';
+    var title = document.getElementById('records-card-title');
+    var subtitle = document.getElementById('records-card-subtitle');
+    if (title) title.textContent = name === 'today' ? 'Today\'s Attendance' : 'All Attendance';
+    if (subtitle) {
+      subtitle.textContent = name === 'today'
+        ? 'Sign-ins and sign-outs for today\'s events.'
+        : 'Sign-in and sign-out history for every recorded event session.';
+    }
+    resetPageAndFilter();
+  }
+  tabButtons.forEach(function (btn) {
+    btn.addEventListener('click', function () { selectTab(btn.getAttribute('data-records-tab')); });
+  });
+  if (dateField && activeTab === 'today') dateField.hidden = true;
 
   if (eventFilter) eventFilter.addEventListener('change', resetPageAndFilter);
   if (dateFilter) dateFilter.addEventListener('change', resetPageAndFilter);

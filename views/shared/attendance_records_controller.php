@@ -68,7 +68,7 @@ $attendanceHeadingHtml = 'Attendance <span class="gradient-text">Records</span>'
 $attendanceSubtitle = 'Review all recorded attendance by participant, event, and session.';
 $attendanceCustomMain = __DIR__ . '/attendance_records_main.php';
 $attendanceExtraCss = [
-    '../../css/shared/attendance_records.css?v=2.9',
+    '../../css/shared/attendance_records.css?v=3.0',
     '../../css/shared/event_configuration.css?v=1.6',
     '../../css/shared/live_attendance.css?v=1.5',
     '../../css/shared/deletion_proof.css?v=1.5',
@@ -77,5 +77,5 @@ $attendanceExtraJs = [
     '../../javascript/shared/live_attendance.js?v=1.7',
     '../../javascript/shared/deletion_proof.js?v=1.1',
     '../../javascript/shared/deletion_reason.js?v=1.0',
-    '../../javascript/shared/attendance_records.js?v=1.9',
+    '../../javascript/shared/attendance_records.js?v=2.1',
 ];

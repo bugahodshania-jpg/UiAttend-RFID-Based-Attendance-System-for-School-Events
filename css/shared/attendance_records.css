@@ -487,3 +487,7 @@
 .records-event-filter select option {
   padding: 6px 18px 6px 10px;
 }
+
+/* Today / All tabs above the records card (look borrowed from Event Configuration). */
+.records-tabs { margin: 0 0 14px; }
+.records-filter-field[hidden] { display: none; }

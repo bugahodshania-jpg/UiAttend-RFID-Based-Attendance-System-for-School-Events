@@ -10,12 +10,30 @@
     echo htmlspecialchars($notices[(string)$_GET['requested']] ?? $notices['error']);
 ?></p>
 <?php endif; ?>
+<?php
+    // Today's tab uses the event date, in the server's time zone (Asia/Manila).
+    $recordsToday = date('Y-m-d');
+    $recordsTodayCount = 0;
+    foreach ($attendanceRecords as $record) {
+        if (substr((string)($record['event_date'] ?? ''), 0, 10) === $recordsToday) $recordsTodayCount++;
+    }
+?>
+<div class="event-tabs records-tabs" role="tablist" aria-label="Attendance records" data-today="<?php echo htmlspecialchars($recordsToday); ?>">
+    <button type="button" class="event-tab active" data-records-tab="today" role="tab" aria-selected="true">
+        Today's Attendance
+        <span class="event-tab-count"><?php echo (int)$recordsTodayCount; ?></span>
+    </button>
+    <button type="button" class="event-tab" data-records-tab="all" role="tab" aria-selected="false">
+        All Attendance
+        <span class="event-tab-count"><?php echo count($attendanceRecords); ?></span>
+    </button>
+</div>
 <section class="dash-grid">
     <div class="dash-card span-12">
         <div class="dash-card-head">
             <div>
-                <h3>Attendance Records</h3>
-                <p>Sign-in and sign-out history for every recorded event session.</p>
+                <h3 id="records-card-title">Today's Attendance</h3>
+                <p id="records-card-subtitle">Sign-ins and sign-outs for today's events.</p>
             </div>
             <button type="button" class="btn-live-scan" id="open-live-scan">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -49,7 +67,7 @@
                     <?php endforeach; ?>
                 </select>
             </label>
-            <label class="records-filter-field" for="records-date-filter">
+            <label class="records-filter-field records-date-field" for="records-date-filter">
                 <input type="date" id="records-date-filter" aria-label="Filter records by date">
             </label>
             <label class="records-filter-field" for="records-time-filter">
