@@ -92,7 +92,7 @@ if ($rfidUpdated === 'rfid_taken') {
                             <?php
                                 $fullName = (string)($row['full_name'] ?? '');
                                 $publicId = (string)($row['user_id'] ?? '');
-                                $role = (string)($row['role'] ?? '');
+                                $role = userRoleLabel($row['role'] ?? '');
                                 $uid = trim((string)($row['rfid_uid'] ?? ''));
                                 $search = strtolower($fullName . ' ' . $publicId . ' ' . $uid . ' ' . $role);
                             ?>

@@ -57,3 +57,12 @@ function unblockFormerSuperAdmin($connect, $actorId, $targetId, $newRole) {
     }
     return $newRole === 'SuperAdmin' ? 'superadmin' : 'admin';
 }
+
+// The name people see for a role. The database and every permission check keep the stored
+// values (SuperAdmin, Admin, User); use this only for display.
+function userRoleLabel($role) {
+    $role = trim((string)$role);
+    if ($role === 'SuperAdmin') return 'Super Admin';
+    if ($role === 'User' || $role === 'Student') return 'Student';
+    return $role;
+}

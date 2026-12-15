@@ -76,7 +76,7 @@ if ($connect) {
         require_once __DIR__ . '/../../server/attendance_records.php';
         ensureAttendanceRecordsTable($connect);
         $recordScopeSql = attendanceAdminScopeSql($connect, 'r', 's', 'u');
-        $q = mysqli_query($connect, "SELECT COUNT(*) AS c FROM attendance_records r LEFT JOIN users u ON u.id = r.user_id LEFT JOIN user_school_info s ON s.user_id = r.user_id WHERE 1=1" . $recordScopeSql);
+        $q = mysqli_query($connect, "SELECT COUNT(*) AS c FROM attendance_records r LEFT JOIN users u ON u.id = r.user_id LEFT JOIN user_school_info s ON s.user_id = r.user_id WHERE r.is_guest = 0" . $recordScopeSql);
         if ($q && $r = mysqli_fetch_assoc($q)) { $stats['total_admins'] = (int)$r['c']; }
     } else {
         /* System-wide statistics for campus admins */
@@ -98,7 +98,7 @@ if ($connect) {
     /* Donut and line: attendance records for the last 7 days */
     require_once __DIR__ . '/../../server/attendance_records.php';
     ensureAttendanceRecordsTable($connect);
-    $attendanceScopeSql = $isOrganizationAdmin ? attendanceAdminScopeSql($connect, 'r', 's', 'u', true) : '';
+    $attendanceScopeSql = $isOrganizationAdmin ? attendanceAdminScopeSql($connect, 'r', 's', 'u', true) . ' AND r.is_guest = 0' : '';
     $attendanceFrom = " FROM attendance_records r LEFT JOIN users u ON u.id = r.user_id LEFT JOIN user_school_info s ON s.user_id = r.user_id WHERE r.event_date >= CURDATE() - INTERVAL 6 DAY" . $attendanceScopeSql;
     $statusExpr = "CASE WHEN r.sign_out_at IS NOT NULL AND r.sign_out_status IS NOT NULL AND r.sign_out_status <> '' THEN r.sign_out_status ELSE r.sign_in_status END";
     $donutPct = 0;

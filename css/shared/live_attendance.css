@@ -397,3 +397,18 @@
     flex-direction: column;
   }
 }
+
+/* A student who attended an event of an organization that does not cover them. */
+.guest-tag,
+.live-recent-copy .guest-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #ede9fe;
+  color: #6d28d9;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1.5;
+  vertical-align: middle;
+}

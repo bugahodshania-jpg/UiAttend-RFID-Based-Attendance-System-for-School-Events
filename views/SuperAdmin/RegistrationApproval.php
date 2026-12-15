@@ -257,7 +257,7 @@ function applicantViewDataAttrs($u) {
         'dob' => $dob,
         'age' => $age,
         'sex' => (string)($u['sex'] ?? ''),
-        'role' => (string)($u['role'] ?? ''),
+        'role' => userRoleLabel($u['role'] ?? ''),
         'address' => (string)($u['address'] ?? ''),
         'registered' => !empty($u['created_at']) ? date('M j, Y', strtotime($u['created_at'])) : '',
         'status' => (string)($u['approval_status'] ?? ''),
@@ -605,7 +605,7 @@ function applicantViewDataAttrs($u) {
                                                 </div>
                                             </td>
                                             <td><?php echo htmlspecialchars($u['email']); ?></td>
-                                            <td><span class="status-pill <?php echo roleClass($u['role']); ?>"><?php echo htmlspecialchars($u['role']); ?></span></td>
+                                            <td><span class="status-pill <?php echo roleClass($u['role']); ?>"><?php echo htmlspecialchars(userRoleLabel($u['role'])); ?></span></td>
                                             <td><?php echo date('M j, Y', strtotime($u['created_at'])); ?></td>
                                             <td><span class="status-pill <?php echo statusClass($u['approval_status']); ?>"><?php echo $u['approval_status']; ?></span></td>
                                             <td class="text-center">

@@ -1217,14 +1217,16 @@ function statusClass($active) {
                                             <td>
                                                 <?php $uOrgs = $adminOrgsByUser[(int)$u['id']] ?? []; ?>
                                                 <?php if ($u['role'] === 'Admin' || ($u['role'] === 'User' && $uOrgs)): // Admins, and students who administer organizations ?>
-                                                    <button type="button" class="role-text <?php echo roleTextClass($u['role']); ?> role-link"
+                                                    <?php $isOrgAdminStudent = $u['role'] === 'User'; // plain "Student" text, then a clickable "Org admin" tag ?>
+                                                    <?php if ($isOrgAdminStudent): ?><span class="role-text <?php echo roleTextClass($u['role']); ?>"><?php echo htmlspecialchars(userRoleLabel($u['role'])); ?></span><?php endif; ?>
+                                                    <button type="button" class="<?php echo $isOrgAdminStudent ? 'role-link role-link-tag' : 'role-text ' . roleTextClass($u['role']) . ' role-link'; ?>"
                                                             data-admin-orgs="<?php echo htmlspecialchars(json_encode($uOrgs, JSON_UNESCAPED_UNICODE)); ?>"
                                                             data-admin-name="<?php echo htmlspecialchars(fullName($u)); ?>"
                                                             data-admin-username="<?php echo htmlspecialchars($u['username']); ?>"
                                                             data-admin-role="<?php echo htmlspecialchars($u['role']); ?>"
-                                                            title="<?php echo $uOrgs ? htmlspecialchars('Admin of ' . implode(', ', array_column($uOrgs, 'name'))) : 'Not assigned to an organization'; ?>"><?php echo htmlspecialchars($u['role']); ?><?php if (!$uOrgs): ?><span class="role-link-warn" aria-label="not assigned to an organization">!</span><?php endif; ?><?php if ($u['role'] === 'User'): ?><span class="role-link-tag">Org admin</span><?php endif; ?></button>
+                                                            title="<?php echo $uOrgs ? htmlspecialchars('Admin of ' . implode(', ', array_column($uOrgs, 'name'))) : 'Not assigned to an organization'; ?>"><?php echo $isOrgAdminStudent ? 'Org admin' : htmlspecialchars($u['role']); ?><?php if (!$uOrgs): ?><span class="role-link-warn" aria-label="not assigned to an organization">!</span><?php endif; ?></button>
                                                 <?php else: ?>
-                                                    <span class="role-text <?php echo roleTextClass($u['role']); ?>"><?php echo htmlspecialchars($u['role']); ?></span>
+                                                    <span class="role-text <?php echo roleTextClass($u['role']); ?>"><?php echo htmlspecialchars(userRoleLabel($u['role'])); ?></span>
                                                 <?php endif; ?>
                                             </td>
                                             <td>
@@ -1432,7 +1434,7 @@ function statusClass($active) {
     <style>
     .role-link { background: none; border: 0; padding: 2px 0; font-family: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
     .role-link:hover, .role-link:focus-visible { opacity: 0.8; outline: none; }
-    .role-link-tag { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font-size: 0.66rem; font-weight: 700; text-decoration: none; display: inline-block; }
+    .role-link-tag { margin-left: 6px; padding: 1px 6px; border-radius: 999px; background: #eff6ff; color: #1d4ed8; font-size: 0.66rem; font-weight: 700; white-space: nowrap; }
     .role-link-warn { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; margin-left: 5px; border-radius: 50%; background: #fef3c7; color: #b45309; font-size: 0.65rem; font-weight: 800; }
     .admin-orgs-card { max-width: 520px; width: calc(100% - 32px); text-align: left; }
     .admin-orgs-head { margin-bottom: 14px; }
@@ -1450,7 +1452,7 @@ function statusClass($active) {
     .admin-orgs-manage { text-decoration: none; display: inline-flex; align-items: center; }
     </style>
     <script>
-    // Clicking the "Admin" role label lists the organizations that admin is assigned to.
+    // Clicking the "Admin" role label (or a student's "Org admin" tag) lists the organizations that admin is assigned to.
     document.addEventListener('click', function (event) {
         var btn = event.target.closest ? event.target.closest('.role-link[data-admin-orgs]') : null;
         if (!btn) return;

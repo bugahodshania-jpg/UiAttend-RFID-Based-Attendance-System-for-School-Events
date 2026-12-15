@@ -1,7 +1,9 @@
 <?php
 $orgModalOpen = $orgRegError !== '';
 $orgAdminOrgNames = orgRegAdminOrganizationNames($orgRegRows);
-$orgEditModalOpen = $orgEditError !== '';
+// A failed delete reopens the delete confirmation; any other edit error reopens the edit modal.
+$orgDeleteModalOpen = $orgEditError !== '' && !empty($orgEditOld['delete']);
+$orgEditModalOpen = $orgEditError !== '' && !$orgDeleteModalOpen;
 
 // user_id => [organization name, ...] for everyone who administers an organization.
 function orgRegAdminOrganizationNames($rows) {
@@ -17,6 +19,9 @@ function orgRegAdminOrganizationNames($rows) {
 function orgRegScopeLabel($row, $catalog) {
     if ($row['scope_type'] === 'all') {
         return 'All Students';
+    }
+    if ($row['scope_type'] === 'members') {
+        return 'Members only · ' . count($row['members']) . ' member' . (count($row['members']) === 1 ? '' : 's');
     }
     if ($row['scope_type'] === 'college') {
         return 'College · ' . ($catalog[$row['scope_value']]['name'] ?? $row['scope_value']);
@@ -92,7 +97,11 @@ function orgRegScopeFields($prefix, $catalog, $old, $locked = false) {
                         <option value="all"<?php echo $type === 'all' ? ' selected' : ''; ?>>All Students</option>
                         <option value="college"<?php echo $type === 'college' ? ' selected' : ''; ?>>By college</option>
                         <option value="program"<?php echo $type === 'program' ? ' selected' : ''; ?>>By program</option>
+                        <option value="members"<?php echo $type === 'members' ? ' selected' : ''; ?>>Members only (religious, music, and other clubs)</option>
                     </select>
+                    <p class="org-field-hint<?php echo $type === 'members' ? '' : ' is-hidden'; ?>" id="<?php echo $prefix; ?>-members-hint"><?php echo $locked
+                        ? 'This organization covers only the students on its member list. Open Members from the row menu to change it.'
+                        : 'Members can come from any college. After registering, you will add them by student ID.'; ?></p>
                 </div>
                 <div class="schedule-field span-2<?php echo $type === 'college' ? '' : ' is-hidden'; ?>" id="<?php echo $prefix; ?>-college-box">
                     <label for="<?php echo $prefix; ?>-college">College</label>
@@ -181,6 +190,15 @@ function orgRegScopeFields($prefix, $catalog, $old, $locked = false) {
                                             })),
                                         ];
                                     }, $row['admins']),
+                                    'member_list' => array_map(function ($m) {
+                                        $name = trim($m['first_name'] . ' ' . $m['last_name']);
+                                        return [
+                                            'user_id' => (int)$m['user_id'],
+                                            'name' => $name !== '' ? $name : $m['username'],
+                                            'student_id' => trim((string)$m['institutional_id']) !== '' ? trim((string)$m['institutional_id']) : (string)$m['public_user_id'],
+                                            'program' => trim((string)($m['program'] ?? '')),
+                                        ];
+                                    }, $row['members']),
                                     'events' => (int)($row['usage']['events'] ?? 0),
                                     'records' => (int)($row['usage']['records'] ?? 0),
                                 ];
@@ -206,6 +224,12 @@ function orgRegScopeFields($prefix, $catalog, $old, $locked = false) {
                                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
                                                     Admins
                                                 </button>
+                                                <?php if ($row['scope_type'] === 'members'): ?>
+                                                <button type="button" class="row-menu-item" role="menuitem" onclick="orgOpenMembers(getMenuRow(this))">
+                                                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+                                                    Members
+                                                </button>
+                                                <?php endif; ?>
                                             </div>
                                         </div>
                                     </div>
@@ -256,7 +280,7 @@ function orgRegScopeFields($prefix, $catalog, $old, $locked = false) {
             <h3 id="org-edit-title">Edit organization</h3>
             <p>Change the organization name. Its student scope is shown for reference.</p>
         </div>
-        <div class="schedule-form-error" id="org-edit-error"<?php echo $orgEditError === '' ? ' hidden' : ''; ?>><?php echo htmlspecialchars($orgEditError); ?></div>
+        <div class="schedule-form-error" id="org-edit-error"<?php echo $orgEditModalOpen ? '' : ' hidden'; ?>><?php echo $orgEditModalOpen ? htmlspecialchars($orgEditError) : ''; ?></div>
         <form method="post" id="org-edit-form">
             <input type="hidden" name="organization_id" id="edit-org-id" value="<?php echo (int)($orgEditOld['organization_id'] ?? 0); ?>">
             <div class="schedule-grid">
@@ -277,13 +301,23 @@ function orgRegScopeFields($prefix, $catalog, $old, $locked = false) {
                 <button type="submit" class="confirm-btn confirm-ok" name="edit_org" value="1">Save changes</button>
             </div>
         </form>
-        <form method="post" id="org-delete-form" class="org-delete-zone"<?php echo empty($orgEditOld['delete']) ? ' hidden' : ''; ?>>
+    </div>
+</div>
+
+<!-- Delete confirmation, opened from the edit modal -->
+<div class="confirm-overlay org-delete-overlay<?php echo $orgDeleteModalOpen ? ' open' : ''; ?>" id="org-delete-modal" aria-hidden="<?php echo $orgDeleteModalOpen ? 'false' : 'true'; ?>">
+    <div class="confirm-card org-delete-card" role="alertdialog" aria-modal="true" aria-labelledby="org-delete-title">
+        <div class="confirm-icon reject-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path><path d="M10 11v6"></path><path d="M14 11v6"></path><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path></svg>
+        </div>
+        <h3 class="confirm-title" id="org-delete-title">Delete <span id="delete-org-name">this organization</span>?</h3>
+        <div class="schedule-form-error" id="org-delete-error"<?php echo $orgDeleteModalOpen ? '' : ' hidden'; ?>><?php echo $orgDeleteModalOpen ? htmlspecialchars($orgEditError) : ''; ?></div>
+        <form method="post" id="org-delete-form">
             <input type="hidden" name="organization_id" id="delete-org-id" value="<?php echo (int)($orgEditOld['organization_id'] ?? 0); ?>">
-            <strong>Delete <span id="delete-org-name">this organization</span>?</strong>
             <ul id="delete-org-effects"></ul>
             <label for="delete-password">Enter your password to confirm</label>
             <input type="password" id="delete-password" name="confirm_password" autocomplete="current-password" required>
-            <div class="org-delete-actions">
+            <div class="confirm-actions">
                 <button type="button" class="confirm-btn confirm-cancel" id="org-delete-cancel">Keep organization</button>
                 <button type="submit" class="confirm-btn org-delete-confirm" name="delete_org" value="1">Delete permanently</button>
             </div>
@@ -313,7 +347,7 @@ function orgRegScopeFields($prefix, $catalog, $old, $locked = false) {
                         <?php echo orgRegUserPicker('org-admins-pick', $orgAssignableUsers, 0, true); ?>
                         <button type="submit" class="confirm-btn confirm-ok" name="add_org_admin" value="1">Add</button>
                     </div>
-                    <p class="org-field-hint">Only users inside this organization's student scope are listed. A person can be an admin of several organizations. A student stays a student and switches to this organization from their profile menu.</p>
+                    <p class="org-field-hint" id="org-admins-scope-hint">Only users inside this organization's student scope are listed. A person can be an admin of several organizations. A student stays a student and switches to this organization from their profile menu.</p>
                 <?php endif; ?>
             </form>
         </div>
@@ -329,8 +363,42 @@ function orgRegScopeFields($prefix, $catalog, $old, $locked = false) {
     <input type="hidden" name="remove_org_admin" value="1">
 </form>
 
+<!-- Member list of a members-only organization: search, remove, add by ID -->
+<div class="confirm-overlay" id="org-members-modal" aria-hidden="true">
+    <div class="confirm-card schedule-card" role="dialog" aria-modal="true" aria-labelledby="org-members-title">
+        <div class="schedule-modal-head">
+            <h3 id="org-members-title">Members</h3>
+            <p>This organization's events are for these students. Anyone else who taps is recorded as a guest.</p>
+        </div>
+        <div class="schedule-form-error" id="org-members-error"<?php echo $orgMembersError === '' ? ' hidden' : ''; ?>><?php echo htmlspecialchars($orgMembersError); ?></div>
+        <div class="org-admins-body">
+            <input type="text" class="org-user-search org-members-search" id="org-members-search" placeholder="Search members by name, ID, or program" autocomplete="off" aria-label="Search members">
+            <ul class="org-admins-list org-members-list" id="org-members-list"></ul>
+            <p class="org-admins-empty" id="org-members-empty" hidden></p>
+
+            <form method="post" class="org-admins-add" id="org-members-add-form">
+                <input type="hidden" name="organization_id" class="org-members-org-id" value="">
+                <label for="org-members-ids">Add members by student ID</label>
+                <textarea id="org-members-ids" name="member_ids" rows="3" required placeholder="2026-0003&#10;2026-0004"><?php echo htmlspecialchars($orgMembersText); ?></textarea>
+                <p class="org-field-hint">Enter one ID, or paste a whole list with one ID per line. Students must already have an active, approved account.</p>
+                <div class="org-members-add-actions">
+                    <button type="submit" class="confirm-btn confirm-ok" name="add_org_members" value="1">Add members</button>
+                </div>
+            </form>
+        </div>
+        <div class="confirm-actions">
+            <button type="button" class="confirm-btn confirm-cancel" data-close-modal="org-members-modal">Close</button>
+        </div>
+    </div>
+</div>
+<form method="post" id="org-member-remove-form" hidden>
+    <input type="hidden" name="organization_id" class="org-members-org-id" value="">
+    <input type="hidden" name="member_user_id" id="org-member-remove-id" value="">
+    <input type="hidden" name="remove_org_member" value="1">
+</form>
+
 <style>
-.schedule-field.is-hidden { display: none; }
+.schedule-field.is-hidden, .org-field-hint.is-hidden { display: none; }
 .org-admins-card .dash-card-head { margin-bottom: 16px; }
 .org-table-rule {
   border: 0;
@@ -344,12 +412,12 @@ function orgRegScopeFields($prefix, $catalog, $old, $locked = false) {
 #org-admins-table .org-actions-col { white-space: nowrap; width: 1%; text-align: center; }
 .org-admin-count { display: block; margin-top: 2px; font-size: 0.78rem; font-weight: 400; color: #94a3b8; }
 .org-admins-body { padding: 18px 28px 0; }
-#org-admins-modal .schedule-card form.org-admins-add { padding: 14px 0 0; }
-#org-admins-modal .confirm-actions { padding: 16px 28px 24px; margin: 0; }
-#org-admins-error, #org-edit-error { margin: 16px 28px 0; }
+#org-admins-modal .schedule-card form.org-admins-add, #org-members-modal .schedule-card form.org-admins-add { padding: 14px 0 0; }
+#org-admins-modal .confirm-actions, #org-members-modal .confirm-actions { padding: 16px 28px 24px; margin: 0; }
+#org-admins-error, #org-edit-error, #org-members-error { margin: 16px 28px 0; }
 @media (max-width: 640px) {
-  .org-admins-body, #org-admins-modal .confirm-actions { padding-left: 18px; padding-right: 18px; }
-  #org-admins-error, #org-edit-error { margin-left: 18px; margin-right: 18px; }
+  .org-admins-body, #org-admins-modal .confirm-actions, #org-members-modal .confirm-actions { padding-left: 18px; padding-right: 18px; }
+  #org-admins-error, #org-edit-error, #org-members-error { margin-left: 18px; margin-right: 18px; }
 }
 .org-admins-list { list-style: none; margin: 0 0 16px; padding: 0; border: 1px solid #e2e8f0; border-radius: 8px; }
 .org-admins-list li { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-top: 1px solid #e2e8f0; }
@@ -363,6 +431,14 @@ function orgRegScopeFields($prefix, $catalog, $old, $locked = false) {
 }
 .org-admin-remove:hover { background: #fef2f2; }
 .org-admins-empty { margin: 0 0 16px; color: #94a3b8; font-style: italic; }
+.org-members-search { margin-bottom: 10px; }
+.org-members-list { max-height: 240px; overflow-y: auto; }
+#org-members-ids {
+  width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 6px;
+  font: inherit; resize: vertical;
+}
+#org-members-ids:focus { outline: none; border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59,130,246,.15); }
+.org-members-add-actions { display: flex; justify-content: flex-end; margin-top: 10px; }
 .org-admins-add { padding-top: 14px; border-top: 1px solid #e2e8f0; }
 .org-admins-add > label { display: block; margin-bottom: 8px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #64748b; }
 .org-admins-add-row { display: flex; gap: 8px; align-items: flex-start; }
@@ -426,16 +502,17 @@ function orgRegScopeFields($prefix, $catalog, $old, $locked = false) {
   border: 0; background: none; color: #b91c1c; font-weight: 600; font-size: 0.85rem; cursor: pointer;
 }
 .org-delete-toggle:hover { text-decoration: underline; }
-.org-delete-zone {
-  margin: 0 28px 24px; padding: 16px; border: 1px solid #fecaca; border-radius: 8px; background: #fef2f2;
+.org-delete-overlay { z-index: 1050; }
+.org-delete-card { max-width: 440px; max-height: calc(100vh - 32px); overflow-y: auto; padding: 26px 28px 24px; text-align: center; }
+.org-delete-card .confirm-title { color: #991b1b; }
+.org-delete-card .schedule-form-error { text-align: left; }
+.org-delete-card ul { margin: 4px 0 16px; padding: 12px 14px 12px 30px; text-align: left; color: #7f1d1d; font-size: 0.84rem; line-height: 1.55; background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; }
+.org-delete-card label { display: block; text-align: left; font-size: 0.8rem; font-weight: 600; color: #334155; margin-bottom: 6px; }
+.org-delete-card input[type=password] {
+  width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 6px; font: inherit;
 }
-.org-delete-zone strong { display: block; color: #991b1b; margin-bottom: 6px; }
-.org-delete-zone ul { margin: 0 0 12px; padding-left: 18px; color: #7f1d1d; font-size: 0.85rem; }
-.org-delete-zone label { display: block; font-size: 0.8rem; font-weight: 600; color: #7f1d1d; margin-bottom: 6px; }
-.org-delete-zone input[type=password] {
-  width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #fca5a5; border-radius: 6px; font: inherit;
-}
-.org-delete-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
+.org-delete-card input[type=password]:focus { outline: none; border-color: #ef4444; box-shadow: 0 0 0 3px rgba(239,68,68,.15); }
+.org-delete-card .confirm-actions { margin-top: 18px; }
 .org-delete-confirm { background: #dc2626; border-color: #dc2626; color: #fff; }
 .org-delete-confirm:hover { background: #b91c1c; }
 </style>
@@ -522,6 +599,7 @@ function orgRegScopeFields($prefix, $catalog, $old, $locked = false) {
             el('college-box').classList.toggle('is-hidden', type !== 'college');
             el('program-college-box').classList.toggle('is-hidden', type !== 'program');
             el('program-box').classList.toggle('is-hidden', type !== 'program');
+            el('members-hint').classList.toggle('is-hidden', type !== 'members');
             if (type === 'program') syncPrograms();
         }
         scope.addEventListener('change', syncScope);
@@ -556,15 +634,21 @@ function orgRegScopeFields($prefix, $catalog, $old, $locked = false) {
     var orgsById = {};
     var editName = document.getElementById('edit-name');
     var renameHint = document.getElementById('edit-rename-hint');
-    var deleteForm = document.getElementById('org-delete-form');
+    var deleteModal = document.getElementById('org-delete-modal');
     var deletePassword = document.getElementById('delete-password');
     var editError = document.getElementById('org-edit-error');
     var current = null;
 
     function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+    // Delete swaps the edit modal for its own confirmation; "Keep organization" swaps back.
     function showDelete(show) {
-        deleteForm.hidden = !show;
-        if (show) { deletePassword.value = ''; deletePassword.focus(); }
+        setOpen(editModal, !show);
+        setOpen(deleteModal, show);
+        if (show) {
+            deletePassword.value = '';
+            document.getElementById('org-delete-error').hidden = true;
+            setTimeout(function () { deletePassword.focus(); }, 50);
+        }
     }
     function updateRenameHint() {
         if (!current) return;
@@ -608,13 +692,14 @@ function orgRegScopeFields($prefix, $catalog, $old, $locked = false) {
         if (!data) return;
         editError.hidden = true;
         fillEdit(data, false);
-        showDelete(false);
+        setOpen(deleteModal, false);
         setOpen(editModal, true);
     };
 
     // Row menu: Admins (list, remove, add)
     var adminsModal = document.getElementById('org-admins-modal');
     adminsModal.addEventListener('click', function (event) { if (event.target === adminsModal) setOpen(adminsModal, false); });
+    var scopeHintText = (document.getElementById('org-admins-scope-hint') || {}).textContent;
     function openAdmins(data, keepError) {
         document.getElementById('org-admins-title').textContent = 'Admins of ' + data.name;
         document.querySelectorAll('.org-admins-org-id').forEach(function (input) { input.value = data.id; });
@@ -650,6 +735,12 @@ function orgRegScopeFields($prefix, $catalog, $old, $locked = false) {
         });
         list.hidden = data.admin_list.length === 0;
         document.getElementById('org-admins-empty').hidden = data.admin_list.length !== 0;
+        var scopeHint = document.getElementById('org-admins-scope-hint');
+        if (scopeHint) {
+            scopeHint.textContent = data.scope_type === 'members'
+                ? 'A student you add as admin is also added to the member list. They stay a student and switch to this organization from their profile menu.'
+                : scopeHintText;
+        }
         var picker = adminsModal.querySelector('.org-user-picker');
         if (picker && picker.reset) {
             var orgScopeValue = data.scope_type === 'college' ? data.college : (data.scope_type === 'program' ? data.program : '');
@@ -666,15 +757,83 @@ function orgRegScopeFields($prefix, $catalog, $old, $locked = false) {
     if (reopenAdmins && orgsById[reopenAdmins]) {
         window.setTimeout(function () { openAdmins(orgsById[reopenAdmins], true); }, 0);
     }
+
+    // Row menu: Members (members-only organizations)
+    var membersModal = document.getElementById('org-members-modal');
+    var membersSearch = document.getElementById('org-members-search');
+    var membersOrg = null;
+    membersModal.addEventListener('click', function (event) { if (event.target === membersModal) setOpen(membersModal, false); });
+    function renderMembers() {
+        var list = document.getElementById('org-members-list');
+        var empty = document.getElementById('org-members-empty');
+        var words = membersSearch.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        var found = membersOrg.member_list.filter(function (m) {
+            var hay = [m.name, m.student_id, m.program].join(' ').toLowerCase();
+            return words.every(function (w) { return hay.indexOf(w) !== -1; });
+        });
+        list.innerHTML = '';
+        found.forEach(function (member) {
+            var li = document.createElement('li');
+            var who = document.createElement('div');
+            who.className = 'who';
+            var strong = document.createElement('strong');
+            strong.textContent = member.name;
+            var meta = document.createElement('span');
+            meta.textContent = member.student_id + (member.program ? ' · ' + member.program : '');
+            who.appendChild(strong); who.appendChild(meta);
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'org-admin-remove';
+            btn.textContent = 'Remove';
+            btn.setAttribute('aria-label', 'Remove ' + member.name);
+            btn.addEventListener('click', function () {
+                if (!window.confirm('Remove ' + member.name + ' from ' + membersOrg.name + '?\n\nTheir past attendance is kept.')) return;
+                document.getElementById('org-member-remove-id').value = member.user_id;
+                document.getElementById('org-member-remove-form').submit();
+            });
+            li.appendChild(who); li.appendChild(btn);
+            list.appendChild(li);
+        });
+        list.hidden = found.length === 0;
+        empty.hidden = found.length !== 0;
+        empty.textContent = membersOrg.member_list.length ? 'No members match your search.' : 'No members yet. Add them below.';
+    }
+    function openMembers(data, keepForm) {
+        membersOrg = data;
+        document.getElementById('org-members-title').textContent = 'Members of ' + data.name + ' (' + data.member_list.length + ')';
+        document.querySelectorAll('.org-members-org-id').forEach(function (input) { input.value = data.id; });
+        if (!keepForm) {
+            document.getElementById('org-members-error').hidden = true;
+            document.getElementById('org-members-ids').value = '';
+        }
+        membersSearch.value = '';
+        membersSearch.hidden = data.member_list.length === 0;
+        renderMembers();
+        setOpen(membersModal, true);
+    }
+    membersSearch.addEventListener('input', renderMembers);
+    window.orgOpenMembers = function (tr) {
+        var data = rowData(tr);
+        if (data) openMembers(data, false);
+    };
+    var reopenMembers = <?php echo (int)$orgMembersOpenId; ?>;
+    if (reopenMembers && orgsById[reopenMembers]) openMembers(orgsById[reopenMembers], true);
+
     editName.addEventListener('input', updateRenameHint);
-    document.getElementById('org-delete-toggle').addEventListener('click', function () { showDelete(deleteForm.hidden); });
+    document.getElementById('org-delete-toggle').addEventListener('click', function () { showDelete(true); });
     document.getElementById('org-delete-cancel').addEventListener('click', function () { showDelete(false); });
+    deleteModal.addEventListener('click', function (event) { if (event.target === deleteModal) showDelete(false); });
 
     // Reopen the edit modal after a failed save or delete, keeping what was typed.
     var reopenId = document.getElementById('edit-org-id').value;
     if (editModal.classList.contains('open') && orgsById[reopenId]) {
         fillEdit(orgsById[reopenId], editName.value !== '');
-        if (!deleteForm.hidden) deletePassword.focus();
+    }
+    // After a wrong password, reopen the delete confirmation with its error.
+    var reopenDeleteId = document.getElementById('delete-org-id').value;
+    if (deleteModal.classList.contains('open') && orgsById[reopenDeleteId]) {
+        fillEdit(orgsById[reopenDeleteId], false);
+        deletePassword.focus();
     }
 
     // ----- Search-as-you-type user pickers -----
@@ -725,7 +884,7 @@ function orgRegScopeFields($prefix, $catalog, $old, $locked = false) {
             return typeof picker.liveScope === 'function' ? picker.liveScope() : { type: 'all', value: '' };
         }
         function inScope(u, scope) {
-            if (!scope || scope.type === 'all') return true;
+            if (!scope || scope.type === 'all' || scope.type === 'members') return true;
             if (!scope.value) return false;
             return (scope.type === 'college' ? u.in_colleges : u.in_programs).indexOf(scope.value) !== -1;
         }
@@ -753,9 +912,9 @@ function orgRegScopeFields($prefix, $catalog, $old, $locked = false) {
             list.innerHTML = '';
             var scopeNow = currentScope();
             var emptyText = pool.length ? 'No users match "' + esc(search.value.trim()) + '"'
-                : (scopeNow.type !== 'all' && !scopeNow.value)
+                : ((scopeNow.type === 'college' || scopeNow.type === 'program') && !scopeNow.value)
                     ? 'Choose the ' + (scopeNow.type === 'college' ? 'college' : 'program') + ' first'
-                    : (scopeNow.type === 'all' ? 'No users are available' : 'No users in this ' + scopeNow.type);
+                    : (scopeNow.type === 'all' || scopeNow.type === 'members' ? 'No users are available' : 'No users in this ' + scopeNow.type);
             if (!found.length && !(optional && !words.length)) {
                 list.innerHTML = '<li class="org-user-none">' + emptyText + '</li>';
             }
@@ -788,7 +947,7 @@ function orgRegScopeFields($prefix, $catalog, $old, $locked = false) {
             var sel = shown.findIndex(function (u) { return !u.clear && String(u.id) === hidden.value; });
             active = sel >= 0 && !words.length ? sel : (shown.length ? 0 : -1);
             paint(true);
-            var inWhat = scopeNow.type === 'all' ? '' : (' in ' + (scopeNow.label || scopeNow.value || 'this scope'));
+            var inWhat = scopeNow.type === 'all' || scopeNow.type === 'members' ? '' : (' in ' + (scopeNow.label || scopeNow.value || 'this scope'));
             count.textContent = words.length
                 ? found.length + ' of ' + pool.length + ' users' + inWhat
                 : pool.length + ' user' + (pool.length === 1 ? '' : 's') + (inWhat || ' available');

@@ -101,7 +101,7 @@ if (empty($result['ok'])) {
 }
 
 $type = (string)($result['type'] ?? $event['attendance_type']);
-$payload = liveAttendancePunchPayload($student, $event, $type, $status, $now);
+$payload = liveAttendancePunchPayload($student, $event, $type, $status, $now, !empty($result['is_guest']));
 
 logSystem(
     $connect,

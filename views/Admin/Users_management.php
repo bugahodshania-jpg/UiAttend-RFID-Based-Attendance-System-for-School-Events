@@ -754,7 +754,7 @@ function statusClass($active) {
                                                 </div>
                                             </td>
                                             <td><?php echo htmlspecialchars($u['email']); ?></td>
-                                            <td><span class="role-text <?php echo roleTextClass($u['role']); ?>"><?php echo in_array($u['role'], ['User', 'Student'], true) ? 'Student' : htmlspecialchars($u['role']); ?></span></td>
+                                            <td><span class="role-text <?php echo roleTextClass($u['role']); ?>"><?php echo htmlspecialchars(userRoleLabel($u['role'])); ?></span></td>
                                             <td>
                                                 <div class="status-cell">
                                                     <span class="status-pill <?php echo htmlspecialchars($acctStatus['pill']); ?>"><?php echo htmlspecialchars($acctStatus['label']); ?></span>

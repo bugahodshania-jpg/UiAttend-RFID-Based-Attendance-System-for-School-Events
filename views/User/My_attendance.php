@@ -106,7 +106,7 @@ function myAttendanceStatusClass($status) {
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>My Attendance | UiAttend</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../../css/User/UserDashboard.css?v=1.6">
+    <link rel="stylesheet" href="../../css/User/UserDashboard.css?v=1.7">
 </head>
 <body>
     <aside class="sidebar" id="sidebar">
@@ -301,7 +301,7 @@ function myAttendanceStatusClass($status) {
                                             <td class="td-strong"><?php echo htmlspecialchars($eventTs ? date('M j, Y', $eventTs) : '—'); ?></td>
                                             <td>
                                                 <div class="record-stack">
-                                                    <span class="record-stack-main"><?php echo htmlspecialchars($row['event_name'] ?? ''); ?></span>
+                                                    <span class="record-stack-main"><?php echo htmlspecialchars($row['event_name'] ?? ''); ?><?php if (!empty($row['is_guest'])): ?><span class="guest-tag" title="You attended as a guest">Guest</span><?php endif; ?></span>
                                                     <span class="record-stack-sub"><?php echo htmlspecialchars($row['organization_name'] ?? ''); ?></span>
                                                 </div>
                                             </td>

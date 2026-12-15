@@ -58,6 +58,7 @@ $monthPresentDates = [];
 $monthAbsentDates = [];
 $lateArrivals = 0;
 foreach ($attendanceRecords as $record) {
+    if (!empty($record['is_guest'])) continue; // guest visits do not affect the attendance rate
     $eventDate = substr((string)($record['event_date'] ?? ''), 0, 10);
     $overall = attendanceRecordOverallStatus($record);
     if (strpos($eventDate, $monthKey) === 0) {
@@ -83,6 +84,7 @@ for ($i = 0; $i < 7; $i++) {
     $weekCounts[$dayKey] = ['present' => 0, 'total' => 0];
 }
 foreach ($attendanceRecords as $record) {
+    if (!empty($record['is_guest'])) continue; // guest visits do not affect the attendance rate
     $eventDate = substr((string)($record['event_date'] ?? ''), 0, 10);
     if (!isset($weekCounts[$eventDate])) {
         continue;

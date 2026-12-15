@@ -15,7 +15,7 @@ if ($authRole === 'Admin') {
 }
 $userId = (int)$_SESSION['auth_user_id'];
 $roleMap = ['SuperAdmin' => 'Super Admin', 'Admin' => 'Admin', 'User' => 'Student', 'Student' => 'Student'];
-$roleLabel = $roleMap[$authRole] ?? 'User';
+$roleLabel = $roleMap[$authRole] ?? 'Student';
 
 $firstName = '';
 $middleName = '';

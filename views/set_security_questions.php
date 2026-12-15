@@ -214,7 +214,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     if ($ok_user && $ok_addr && $schoolOk && $ok_sq) {
         mysqli_commit($connect);
         markUserEmailVerified($connect, $user_db_id);
-        logActivity($connect, $user_db_id, $pending['username'], 'User', 'Registration', 'Registered a new User account @' . $pending['username'], 'Success');
+        logActivity($connect, $user_db_id, $pending['username'], 'User', 'Registration', 'Registered a new Student account @' . $pending['username'], 'Success');
         unset($_SESSION['pending_registration']);
         header('Location: ./login.php?registered=success');
         exit();

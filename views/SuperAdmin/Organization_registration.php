@@ -12,6 +12,9 @@ $orgEditError = '';
 $orgEditOld = [];
 $orgAdminsOpenId = 0;   // reopen the Admins modal for this organization after an add/remove
 $orgAdminsError = '';
+$orgMembersOpenId = 0;  // same for the Members modal
+$orgMembersError = '';
+$orgMembersText = '';   // IDs that were not found, kept in the box so they can be corrected
 $orgRegCatalog = csuCollegeCatalog();
 $orgRegRows = [];
 $orgAssignableUsers = [];
@@ -59,7 +62,7 @@ if ($connect) {
         $scopeType = $orgRegOld['scope_type'];
         if ($orgRegOld['organization_name'] === '' || strlen($orgRegOld['organization_name']) > 150) {
             $orgRegError = 'Enter the organization name (up to 150 characters).';
-        } elseif (!in_array($scopeType, ['all', 'college', 'program'], true)) {
+        } elseif (!in_array($scopeType, ['all', 'college', 'program', 'members'], true)) {
             $orgRegError = 'Choose a student scope.';
         } elseif ($scopeType === 'college' && !isset($orgRegCatalog[$orgRegOld['college']])) {
             $orgRegError = 'Choose a college.';
@@ -109,8 +112,54 @@ if ($connect) {
                         $orgRegNotice .= ' The admin was not assigned: ' . ($assigned['error'] ?? 'unknown error') . ' Use Add admin to try again.';
                     }
                 }
+                if ($scopeType === 'members') {
+                    $orgMembersOpenId = $newOrgId;
+                    $orgRegNotice .= ' Now add its members.';
+                }
                 $orgRegOld = [];
             }
+        }
+    }
+
+    // Add students to a members-only organization (from the Members modal).
+    if ($isPost && isset($_POST['add_org_members'])) {
+        $orgMembersOpenId = (int)($_POST['organization_id'] ?? 0);
+        $orgName = orgRegOrganizationName($connect, $orgMembersOpenId);
+        $added = attendanceAddOrganizationMembersByIds($connect, $orgMembersOpenId, (string)($_POST['member_ids'] ?? ''), $userId);
+        if (empty($added['ok'])) {
+            $orgMembersError = $added['error'];
+        } else {
+            if ($added['added'] > 0 && function_exists('logActivity')) {
+                logActivity($connect, $userId, $authUsername, 'SuperAdmin', 'Organization', 'Added ' . $added['added'] . ' member(s) to ' . $orgName, 'Success');
+            }
+            if ($added['added'] > 0 || $added['already'] > 0) {
+                $orgRegNoticeTitle = $added['added'] > 0 ? 'Members added' : 'No change';
+                $orgRegNotice = $added['added'] . ' student' . ($added['added'] === 1 ? ' was' : 's were') . ' added to ' . $orgName . '.'
+                    . ($added['already'] > 0 ? ' ' . $added['already'] . ' already ' . ($added['already'] === 1 ? 'a member.' : 'members.') : '');
+            }
+            if ($added['not_found']) {
+                $orgMembersText = implode("\n", $added['not_found']);
+                $orgMembersError = count($added['not_found']) . ' ID' . (count($added['not_found']) === 1 ? ' was' : 's were')
+                    . ' not added because no active student matches. Check the ID' . (count($added['not_found']) === 1 ? '' : 's') . ' left in the box.';
+            }
+        }
+    }
+
+    // Remove a student from a members-only organization.
+    if ($isPost && isset($_POST['remove_org_member'])) {
+        $orgMembersOpenId = (int)($_POST['organization_id'] ?? 0);
+        $targetId = (int)($_POST['member_user_id'] ?? 0);
+        $memberLabel = orgRegUserLabel($connect, $targetId);
+        $orgName = orgRegOrganizationName($connect, $orgMembersOpenId);
+        $removed = attendanceRemoveOrganizationMember($connect, $orgMembersOpenId, $targetId);
+        if (empty($removed['ok'])) {
+            $orgMembersError = $removed['error'];
+        } else {
+            if (function_exists('logActivity')) {
+                logActivity($connect, $userId, $authUsername, 'SuperAdmin', 'Organization', 'Removed ' . $memberLabel . ' as member of ' . $orgName, 'Success');
+            }
+            $orgRegNoticeTitle = 'Member removed';
+            $orgRegNotice = $memberLabel . ' is no longer a member of ' . $orgName . '.';
         }
     }
 

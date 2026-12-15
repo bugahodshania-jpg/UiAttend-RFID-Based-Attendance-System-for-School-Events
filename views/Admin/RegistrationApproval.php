@@ -526,7 +526,7 @@ function roleClass($role) {
                                                 </div>
                                             </td>
                                             <td><?php echo htmlspecialchars($u['email']); ?></td>
-                                            <td><span class="status-pill <?php echo roleClass($u['role']); ?>"><?php echo htmlspecialchars($u['role']); ?></span></td>
+                                            <td><span class="status-pill <?php echo roleClass($u['role']); ?>"><?php echo htmlspecialchars(userRoleLabel($u['role'])); ?></span></td>
                                             <td><?php echo date('M j, Y', strtotime($u['created_at'])); ?></td>
                                             <td><span class="status-pill <?php echo statusClass($u['approval_status']); ?>"><?php echo $u['approval_status']; ?></span></td>
                                             <td class="text-center">
@@ -545,7 +545,7 @@ function roleClass($role) {
                                                                     data-dob="<?php echo date('M j, Y', strtotime($u['date_of_birth'])); ?>"
                                                                     data-age="<?php echo (int)$u['age']; ?>"
                                                                     data-sex="<?php echo htmlspecialchars($u['sex']); ?>"
-                                                                    data-role="<?php echo htmlspecialchars($u['role']); ?>"
+                                                                    data-role="<?php echo htmlspecialchars(userRoleLabel($u['role'])); ?>"
                                                                     data-address="<?php echo htmlspecialchars($u['address'] ?? '—'); ?>"
                                                                     data-registered="<?php echo date('M j, Y', strtotime($u['created_at'])); ?>" disabled>
                                                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
@@ -569,7 +569,7 @@ function roleClass($role) {
                                                                     data-dob="<?php echo date('M j, Y', strtotime($u['date_of_birth'])); ?>"
                                                                     data-age="<?php echo (int)$u['age']; ?>"
                                                                     data-sex="<?php echo htmlspecialchars($u['sex']); ?>"
-                                                                    data-role="<?php echo htmlspecialchars($u['role']); ?>"
+                                                                    data-role="<?php echo htmlspecialchars(userRoleLabel($u['role'])); ?>"
                                                                     data-address="<?php echo htmlspecialchars($u['address'] ?? '—'); ?>"
                                                                     data-registered="<?php echo date('M j, Y', strtotime($u['created_at'])); ?>">
                                                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
@@ -602,7 +602,7 @@ function roleClass($role) {
                                                                     data-dob="<?php echo date('M j, Y', strtotime($u['date_of_birth'])); ?>"
                                                                     data-age="<?php echo (int)$u['age']; ?>"
                                                                     data-sex="<?php echo htmlspecialchars($u['sex']); ?>"
-                                                                    data-role="<?php echo htmlspecialchars($u['role']); ?>"
+                                                                    data-role="<?php echo htmlspecialchars(userRoleLabel($u['role'])); ?>"
                                                                     data-address="<?php echo htmlspecialchars($u['address'] ?? '—'); ?>"
                                                                     data-registered="<?php echo date('M j, Y', strtotime($u['created_at'])); ?>" disabled>
                                                                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
@@ -652,7 +652,7 @@ function roleClass($role) {
                 <span class="vm-avatar" id="vm-avatar">?</span>
                 <div class="vm-heading">
                     <h3 id="vm-name">Applicant</h3>
-                    <p>@<span id="vm-username">username</span> &middot; <span id="vm-role">User</span></p>
+                    <p>@<span id="vm-username">username</span> &middot; <span id="vm-role">Student</span></p>
                 </div>
             </div>
 

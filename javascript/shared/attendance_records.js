@@ -1,4 +1,5 @@
 (function () {
+  var eventFilter = document.getElementById('records-event-filter');
   var dateFilter = document.getElementById('records-date-filter');
   var timeFilter = document.getElementById('records-time-filter');
   var statusFilter = document.getElementById('records-status-filter');
@@ -58,6 +59,7 @@
   }
 
   function applyFilters() {
+    var eventValue = eventFilter ? String(eventFilter.value || 'All') : 'All';
     var dateValue = dateFilter ? String(dateFilter.value || '').trim() : '';
     var timeValue = timeFilter ? normalizeTime(timeFilter.value) : '';
     var statusValue = statusFilter ? String(statusFilter.value || 'All') : 'All';
@@ -66,6 +68,7 @@
     var matched = [];
 
     dataRows.forEach(function (row) {
+      var eventOk = eventValue === 'All' || row.getAttribute('data-event') === eventValue;
       var dateOk = !dateValue || row.getAttribute('data-date') === dateValue;
       var signInTime = row.getAttribute('data-sign-in-time') || '';
       var signOutTime = row.getAttribute('data-sign-out-time') || '';
@@ -76,7 +79,7 @@
       var userId = row.getAttribute('data-user-id') || '';
       var rfid = row.getAttribute('data-rfid') || '';
       var userOk = !userValue || userId.indexOf(userValue) !== -1 || rfid.indexOf(userValue) !== -1;
-      if (dateOk && timeOk && statusOk && userOk) matched.push(row);
+      if (eventOk && dateOk && timeOk && statusOk && userOk) matched.push(row);
     });
 
     var totalPages = Math.max(1, Math.ceil(matched.length / perPage));
@@ -103,6 +106,7 @@
   }
 
   function clearFilters() {
+    if (eventFilter) eventFilter.value = 'All';
     if (dateFilter) dateFilter.value = '';
     if (timeFilter) timeFilter.value = '';
     if (statusFilter) statusFilter.value = 'All';
@@ -115,6 +119,7 @@
     applyFilters();
   }
 
+  if (eventFilter) eventFilter.addEventListener('change', resetPageAndFilter);
   if (dateFilter) dateFilter.addEventListener('change', resetPageAndFilter);
   if (timeFilter) timeFilter.addEventListener('change', resetPageAndFilter);
   if (statusFilter) statusFilter.addEventListener('change', resetPageAndFilter);

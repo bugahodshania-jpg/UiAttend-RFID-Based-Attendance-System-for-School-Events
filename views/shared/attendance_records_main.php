@@ -30,7 +30,25 @@
             </button>
         </div>
 
+        <?php
+            // One option per event name, newest first (records arrive newest first).
+            $recordEventOptions = [];
+            foreach ($attendanceRecords as $record) {
+                $eventKey = strtolower(trim((string)($record['event_name'] ?? '')));
+                if (!isset($recordEventOptions[$eventKey])) {
+                    $recordEventOptions[$eventKey] = trim((string)($record['event_name'] ?? ''));
+                }
+            }
+        ?>
         <div class="records-filter-row">
+            <label class="records-filter-field records-status-filter records-event-filter" for="records-event-filter">
+                <select id="records-event-filter" aria-label="Filter records by event">
+                    <option value="All" selected>All Events</option>
+                    <?php foreach ($recordEventOptions as $eventKey => $eventLabel): ?>
+                        <option value="<?php echo htmlspecialchars($eventKey); ?>" title="<?php echo htmlspecialchars($eventLabel); ?>"><?php echo htmlspecialchars($eventLabel); ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </label>
             <label class="records-filter-field" for="records-date-filter">
                 <input type="date" id="records-date-filter" aria-label="Filter records by date">
             </label>
@@ -100,6 +118,7 @@
                                 $eventDate = substr((string)($record['event_date'] ?? ''), 0, 10);
                             ?>
                             <tr
+                                data-event="<?php echo htmlspecialchars(strtolower(trim((string)($record['event_name'] ?? '')))); ?>"
                                 data-date="<?php echo htmlspecialchars($eventDate); ?>"
                                 data-sign-in-time="<?php echo htmlspecialchars($signInTimeKey); ?>"
                                 data-sign-out-time="<?php echo htmlspecialchars($signOutTimeKey); ?>"
@@ -111,7 +130,7 @@
                                 <td class="records-stack-td">
                                     <div class="record-stack">
                                         <span class="record-stack-main"><?php echo htmlspecialchars($fullName); ?></span>
-                                        <span class="record-stack-sub"><?php echo htmlspecialchars($publicIdLabel); ?></span>
+                                        <span class="record-stack-sub"><?php echo htmlspecialchars($publicIdLabel); ?><?php if (!empty($record['is_guest'])): ?><span class="guest-tag" title="Not covered by this event's organization">Guest</span><?php endif; ?></span>
                                     </div>
                                 </td>
                                 <td><?php echo htmlspecialchars($rfid !== '' ? $rfid : '—'); ?></td>

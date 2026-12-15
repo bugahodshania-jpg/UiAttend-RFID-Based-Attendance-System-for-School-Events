@@ -110,7 +110,7 @@ function liveAttendanceStudentPayload(array $student) {
     ];
 }
 
-function liveAttendancePunchPayload(array $student, array $event, $type, $status, $punchedAt) {
+function liveAttendancePunchPayload(array $student, array $event, $type, $status, $punchedAt, $isGuest = false) {
     $payload = liveAttendanceStudentPayload($student);
     $payload['event_name'] = (string)($event['event_name'] ?? '');
     $payload['organization_name'] = (string)($event['organization_name'] ?? '');
@@ -120,6 +120,7 @@ function liveAttendancePunchPayload(array $student, array $event, $type, $status
     $payload['timestamp'] = (string)$punchedAt;
     $payload['timestamp_label'] = formatAttendanceRecordPunch($punchedAt);
     $payload['status_class'] = attendanceRecordStatusClass($status);
+    $payload['is_guest'] = (bool)$isGuest;
     return $payload;
 }
 
@@ -156,6 +157,7 @@ function liveAttendanceRecentRows($connect, $limit = 12) {
                 r.sign_in_status,
                 r.sign_out_at,
                 r.sign_out_status,
+                r.is_guest,
                 r.updated_at,
                 u.first_name,
                 u.middle_name,
@@ -199,7 +201,8 @@ function liveAttendanceRecentRows($connect, $limit = 12) {
                 $event,
                 $useOut ? 'OUT' : 'IN',
                 $useOut ? (string)($row['sign_out_status'] ?? '') : (string)($row['sign_in_status'] ?? ''),
-                $useOut ? (string)($row['sign_out_at'] ?? '') : (string)($row['sign_in_at'] ?? '')
+                $useOut ? (string)($row['sign_out_at'] ?? '') : (string)($row['sign_in_at'] ?? ''),
+                !empty($row['is_guest'])
             );
         }
         mysqli_free_result($res);

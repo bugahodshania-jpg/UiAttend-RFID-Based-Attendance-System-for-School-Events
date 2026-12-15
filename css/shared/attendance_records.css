@@ -476,3 +476,14 @@
 .record-delete-card textarea { min-height: 96px; padding: 10px; resize: vertical; border: 1px solid var(--border-light); border-radius: 4px; font: inherit; }
 .record-delete-card .confirm-actions { margin-top: 20px; }
 .records-request-notice { padding: 10px 14px; margin: 0 0 14px; border-radius: 4px; background: #eff6ff; color: #1e3a8a; font-size: 0.82rem; }
+
+/* Event names can be long: keep the event filter from pushing the others off the row. */
+.records-event-filter select {
+  max-width: 240px;
+  text-overflow: ellipsis;
+}
+
+/* Give the opened list some breathing room so long names do not touch the right edge. */
+.records-event-filter select option {
+  padding: 6px 18px 6px 10px;
+}

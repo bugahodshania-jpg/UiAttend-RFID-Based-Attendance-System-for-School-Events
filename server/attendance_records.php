@@ -25,6 +25,7 @@ function ensureAttendanceRecordsTable($connect) {
             sign_out_event_id INT NULL,
             sign_out_at DATETIME NULL,
             sign_out_status ENUM('On Time','Late','Absent','Not Register') NULL,
+            is_guest TINYINT NOT NULL DEFAULT 0,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             UNIQUE KEY uq_attendance_record (user_id, rfid_uid, event_date, session, event_name, organization_name),
@@ -58,6 +59,12 @@ function ensureAttendanceRecordDeviceSchema($connect) {
                 MODIFY sign_in_status ENUM('On Time','Late','Absent','Not Register') NULL,
                 MODIFY sign_out_status ENUM('On Time','Late','Absent','Not Register') NULL"
         );
+    }
+
+    // Set when a student taps at the event of an organization that does not cover them.
+    $res = @mysqli_query($connect, "SHOW COLUMNS FROM attendance_records LIKE 'is_guest'");
+    if ($res && mysqli_num_rows($res) === 0) {
+        @mysqli_query($connect, "ALTER TABLE attendance_records ADD COLUMN is_guest TINYINT NOT NULL DEFAULT 0");
     }
 
     $columns = [];
@@ -176,6 +183,7 @@ function listAttendanceRecords($connect, $includeAllRecords = false) {
                 r.sign_out_event_id,
                 r.sign_out_at,
                 r.sign_out_status,
+                r.is_guest,
                 u.first_name,
                 u.middle_name,
                 u.last_name,
@@ -221,7 +229,8 @@ function listAttendanceRecordsForUser($connect, $userId, $limit = 0) {
                 r.sign_in_status,
                 r.sign_out_event_id,
                 r.sign_out_at,
-                r.sign_out_status
+                r.sign_out_status,
+                r.is_guest
             FROM attendance_records r
             WHERE r.user_id = ?
             ORDER BY r.event_date DESC, r.session ASC, r.id DESC";
@@ -475,6 +484,10 @@ function saveAttendanceRecordPunchLegacy($connect, array $student, array $event,
         return ['ok' => false, 'error' => 'already_out', 'status' => $first !== '' ? $first : $status, 'type' => $type];
     }
 
+    // Decided at the first tap and kept, so later changes to a student's program or
+    // membership do not rewrite past attendance.
+    $isGuest = $existing ? (int)$existing['is_guest'] : (int)attendanceStudentIsGuest($connect, $student, $organization);
+
     $ok = false;
     if ($existing) {
         $recordId = (int)$existing['id'];
@@ -495,12 +508,12 @@ function saveAttendanceRecordPunchLegacy($connect, array $student, array $event,
     } elseif ($type === 'IN') {
         $sql = "INSERT INTO attendance_records
                     (user_id, public_user_id, rfid_uid, event_name, organization_name, event_date, session,
-                     sign_in_event_id, sign_in_at, sign_in_status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                     sign_in_event_id, sign_in_at, sign_in_status, is_guest)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         if ($stmt = mysqli_prepare($connect, $sql)) {
             mysqli_stmt_bind_param(
                 $stmt,
-                'issssssiss',
+                'issssssissi',
                 $userId,
                 $publicId,
                 $rfid,
@@ -510,7 +523,8 @@ function saveAttendanceRecordPunchLegacy($connect, array $student, array $event,
                 $session,
                 $eventId,
                 $punchAt,
-                $status
+                $status,
+                $isGuest
             );
             $ok = mysqli_stmt_execute($stmt);
             mysqli_stmt_close($stmt);
@@ -518,12 +532,12 @@ function saveAttendanceRecordPunchLegacy($connect, array $student, array $event,
     } else {
         $sql = "INSERT INTO attendance_records
                     (user_id, public_user_id, rfid_uid, event_name, organization_name, event_date, session,
-                     sign_out_event_id, sign_out_at, sign_out_status)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
+                     sign_out_event_id, sign_out_at, sign_out_status, is_guest)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
         if ($stmt = mysqli_prepare($connect, $sql)) {
             mysqli_stmt_bind_param(
                 $stmt,
-                'issssssiss',
+                'issssssissi',
                 $userId,
                 $publicId,
                 $rfid,
@@ -533,7 +547,8 @@ function saveAttendanceRecordPunchLegacy($connect, array $student, array $event,
                 $session,
                 $eventId,
                 $punchAt,
-                $status
+                $status,
+                $isGuest
             );
             $ok = mysqli_stmt_execute($stmt);
             mysqli_stmt_close($stmt);
@@ -545,7 +560,7 @@ function saveAttendanceRecordPunchLegacy($connect, array $student, array $event,
     }
 
     $saved = getAttendanceRecordForEventSession($connect, $userId, $eventName, $organization, $eventDate, $session);
-    return ['ok' => true, 'record' => $saved, 'type' => $type, 'status' => $status, 'punched_at' => $punchAt];
+    return ['ok' => true, 'record' => $saved, 'is_guest' => $isGuest === 1, 'type' => $type, 'status' => $status, 'punched_at' => $punchAt];
 }
 
 function getAttendanceRecordById($connect, $recordId) {

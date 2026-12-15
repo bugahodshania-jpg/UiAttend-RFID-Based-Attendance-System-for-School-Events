@@ -478,7 +478,7 @@ function ipDisplay($ip) {
                                                     <div class="user-meta">
                                                         <span class="user-name"><?php echo htmlspecialchars(logDisplayName($log)); ?></span>
                                                         <span class="user-username">@<?php echo htmlspecialchars($log['username'] ?? 'unknown'); ?></span>
-                                                        <span class="user-role"><?php echo htmlspecialchars(in_array($log['role'] ?? '', ['User', 'Student'], true) ? 'Student' : ((string)($log['role'] ?? '') !== '' ? (string)$log['role'] : 'Unknown')); ?></span>
+                                                        <span class="user-role"><?php echo htmlspecialchars(userRoleLabel($log['role'] ?? '') ?: 'Unknown'); ?></span>
                                                     </div>
                                                 </div>
                                             </td>

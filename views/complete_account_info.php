@@ -37,8 +37,8 @@ if ($stmt = mysqli_prepare($connect, "SELECT user_id, username, email, role, fir
     mysqli_stmt_close($stmt);
 }
 
-$roleMap = ['SuperAdmin' => 'Super Admin', 'Admin' => 'Admin', 'User' => 'User', 'Student' => 'Student'];
-$roleLabel = $roleMap[$account['role'] ?? 'User'] ?? ($account['role'] ?? 'User');
+$roleMap = ['SuperAdmin' => 'Super Admin', 'Admin' => 'Admin', 'User' => 'Student', 'Student' => 'Student'];
+$roleLabel = $roleMap[$account['role'] ?? 'User'] ?? 'Student';
 
 function setupRedirectError($code) {
     header('Location: ./complete_account_info.php?error=' . urlencode($code));

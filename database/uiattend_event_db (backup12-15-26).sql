@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1:3308
--- Generation Time: Nov 30, 2026 at 08:19 AM
+-- Generation Time: Dec 15, 2026 at 02:26 AM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -18,7 +18,7 @@ SET time_zone = "+00:00";
 /*!40101 SET NAMES utf8mb4 */;
 
 --
--- Database: `uiattend_system_db`
+-- Database: `uiattend_event_db`
 --
 
 -- --------------------------------------------------------
@@ -686,7 +686,77 @@ INSERT INTO `activity_logs` (`id`, `user_id`, `username`, `role`, `activity_type
 (688, 44, 'augustin_aboc', 'Admin', 'Logout', 'User @augustin_aboc logged out', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36', '2026-10-12 06:26:45'),
 (689, 48, 'kenneth_baldomar', 'User', 'Registration', 'Registered a new User account @kenneth_baldomar', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36', '2026-10-12 06:30:31'),
 (690, 1, 'juan_delacruz', 'SuperAdmin', 'Registration', 'Approved registration for Kenneth Baldomar', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36', '2026-10-12 06:31:30'),
-(691, 48, 'rfid-terminal', 'Device', 'System', 'Recorded IN Absent for Kenneth Baldomar', 'Success', '192.168.137.36', 'Unknown Device', 'Unknown', 'Unknown', 'ESP32HTTPClient', '2026-10-12 06:31:42');
+(691, 48, 'rfid-terminal', 'Device', 'System', 'Recorded IN Absent for Kenneth Baldomar', 'Success', '192.168.137.36', 'Unknown Device', 'Unknown', 'Unknown', 'ESP32HTTPClient', '2026-10-12 06:31:42'),
+(692, 1, 'juan_delacruz', NULL, 'Login', 'Login attempt (Failed) — incorrect password for @juan_delacruz', 'Failed', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36', '2026-10-12 07:23:40'),
+(693, 1, 'juan_delacruz', 'SuperAdmin', 'Login', 'Super Admin renewed the exclusive active session (@juan_delacruz)', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36', '2026-10-12 07:23:49'),
+(694, 1, 'juan_delacruz', NULL, 'Login', 'Login attempt (Success) for @juan_delacruz', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36', '2026-10-12 07:23:49'),
+(695, 1, 'juan_delacruz', 'SuperAdmin', 'Logout', 'Super Admin logged out and released the exclusive active session (@juan_delacruz)', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36', '2026-10-12 07:39:43'),
+(696, 1, 'juan_delacruz', 'SuperAdmin', 'Logout', 'User @juan_delacruz logged out', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36', '2026-10-12 07:39:43'),
+(697, 47, 'nathaniel_palco', NULL, 'Login', 'Login attempt (Failed) — incorrect password for @nathaniel_palco', 'Failed', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36', '2026-10-12 07:39:58'),
+(698, 47, 'nathaniel_palco', NULL, 'Login', 'Login attempt (Success) for @nathaniel_palco', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36', '2026-10-12 07:40:14'),
+(699, 1, 'juan_delacruz', 'SuperAdmin', 'Login', 'Super Admin acquired the exclusive active session (@juan_delacruz)', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-28 06:22:33'),
+(700, 1, 'juan_delacruz', NULL, 'Login', 'Login attempt (Success) for @juan_delacruz', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-28 06:22:33'),
+(701, 49, 'lyka_maraon', 'User', 'Registration', 'Registered a new User account @lyka_maraon', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-28 06:40:30'),
+(702, 1, 'juan_delacruz', 'SuperAdmin', 'Registration', 'Approved registration for Lyka Maraon', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-28 06:41:14'),
+(703, 49, 'lyka_maraon', NULL, 'Login', 'Login attempt (Success) for @lyka_maraon', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-28 06:41:27'),
+(704, 49, 'lyka_maraon', 'User', 'Logout', 'User @lyka_maraon logged out', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-28 06:46:00'),
+(705, 49, 'lyka_maraon', NULL, 'Login', 'Login attempt (Success) for @lyka_maraon', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-28 06:46:08'),
+(706, 49, 'lyka_maraon', 'User', 'Logout', 'User @lyka_maraon logged out', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-28 06:52:55'),
+(707, 49, 'lyka_maraon', NULL, 'Login', 'Login attempt (Success) for @lyka_maraon', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-28 06:53:03'),
+(708, 49, 'lyka_maraon', 'User', 'Security', 'Verified email with first-login OTP', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-28 06:56:56'),
+(709, 49, 'lyka_maraon', 'User', 'Logout', 'User @lyka_maraon logged out', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-28 06:58:57'),
+(710, 1, 'juan_delacruz', NULL, 'Login', 'Login attempt (Failed) — incorrect password for @juan_delacruz', 'Failed', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-29 02:00:48'),
+(711, 1, 'juan_delacruz', 'SuperAdmin', 'Logout', 'Super Admin signed out after 1 hour of inactivity and the active slot was released (@juan_delacruz)', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-29 02:00:58'),
+(712, 1, 'juan_delacruz', 'SuperAdmin', 'Login', 'Super Admin acquired the exclusive active session (@juan_delacruz)', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-29 02:00:58'),
+(713, 1, 'juan_delacruz', NULL, 'Login', 'Login attempt (Success) for @juan_delacruz', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-29 02:00:58'),
+(714, 1, 'juan_delacruz', 'SuperAdmin', 'Organization', 'Assigned Eunice Lorenzo (@eunice_lorenzo) as admin of LSG', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-29 02:25:14'),
+(715, 1, 'juan_delacruz', 'SuperAdmin', 'Organization', 'Removed Eunice Lorenzo (@eunice_lorenzo) as organization admin', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-29 02:25:39'),
+(716, 1, 'juan_delacruz', 'SuperAdmin', 'Organization', 'Assigned Shania Bugahod (@shania_bugahod) as admin of LSG', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-29 02:25:56'),
+(717, 1, 'juan_delacruz', 'SuperAdmin', 'Organization', 'Removed Shania Bugahod (@shania_bugahod) as organization admin', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-29 02:26:07'),
+(718, 1, 'juan_delacruz', 'SuperAdmin', 'Organization', 'Failed password check while deleting organization #2', 'Failed', '', 'Unknown Device', 'Unknown', 'Unknown', '', '2026-11-29 02:34:16'),
+(721, 1, 'juan_delacruz', 'SuperAdmin', 'Organization', 'Assigned Rodel James Maraon (@rodel_maraon) as admin of LSG', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-29 02:46:31'),
+(722, 1, 'juan_delacruz', 'SuperAdmin', 'Organization', 'Removed Rodel James Maraon (@rodel_maraon) as organization admin', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-29 02:46:43'),
+(723, 49, 'lyka_maraon', NULL, 'Login', 'Login attempt (Success) for @lyka_maraon', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 03:04:43'),
+(724, 1, 'juan_delacruz', 'SuperAdmin', 'Account', 'Reset password for Nathaniel Palco', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-29 03:05:25'),
+(725, 49, 'lyka_maraon', 'User', 'Logout', 'User @lyka_maraon logged out', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 03:05:34'),
+(726, 47, 'nathaniel_palco', NULL, 'Login', 'Login attempt (Success) for @nathaniel_palco', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 03:05:41'),
+(731, 1, 'juan_delacruz', 'SuperAdmin', 'Organization', 'Assigned Augustin Aboc (@augustin_aboc) as admin of LSG', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-29 03:21:41'),
+(732, 1, 'juan_delacruz', 'SuperAdmin', 'Organization', 'Registered organization Org2 lang sa CBA', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-29 03:30:38'),
+(733, 1, 'juan_delacruz', 'SuperAdmin', 'Organization', 'Assigned Augustin Aboc (@augustin_aboc) as admin of Org2 lang sa CBA', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-29 03:30:38'),
+(740, 1, 'juan_delacruz', 'SuperAdmin', 'Organization', 'Removed Augustin Aboc (@augustin_aboc) as admin of Org2 lang sa CBA', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-29 03:38:24'),
+(742, 1, 'juan_delacruz', 'SuperAdmin', 'Organization', 'Registered organization LSG-CEIT', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-29 03:43:29'),
+(743, 1, 'juan_delacruz', 'SuperAdmin', 'Organization', 'Assigned Kenneth Baldomar (@kenneth_baldomar) as admin of LSG-CEIT', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-29 03:43:29'),
+(744, 47, 'nathaniel_palco', 'Admin', 'Logout', 'User @nathaniel_palco logged out', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 03:47:09'),
+(745, 49, 'lyka_maraon', NULL, 'Login', 'Login attempt (Success) for @lyka_maraon', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 03:47:20'),
+(774, 1, 'juan_delacruz', 'SuperAdmin', 'Organization', 'Assigned Lyka Maraon (@lyka_maraon) as admin of League of Information Technology Society', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-29 04:01:47'),
+(775, 1, 'juan_delacruz', 'SuperAdmin', 'Organization', 'Assigned Lyka Maraon (@lyka_maraon) as admin of LSG', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-29 04:01:59'),
+(776, 49, 'lyka_maraon', NULL, 'Login', 'Login attempt (Success) for @lyka_maraon', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 04:02:10'),
+(777, 49, 'lyka_maraon', 'Admin', 'Organization', 'Switched to organization admin of LSG', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 04:02:59'),
+(778, 49, 'lyka_maraon', 'Admin', 'Organization', 'Switched to organization admin of League of Information Technology Society', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-29 04:03:22');
+INSERT INTO `activity_logs` (`id`, `user_id`, `username`, `role`, `activity_type`, `description`, `activity_status`, `ip_address`, `device`, `browser`, `os`, `user_agent`, `activity_time`) VALUES
+(779, 1, 'juan_delacruz', NULL, 'Login', 'Login attempt (Success) for @juan_delacruz', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-30 05:11:14'),
+(780, 42, 'shan_bugahod', NULL, 'Login', 'Login attempt (Success) for @shan_bugahod', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-30 05:58:25'),
+(781, 42, 'shan_bugahod', 'User', 'Logout', 'User @shan_bugahod logged out', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-30 06:02:04'),
+(782, 1, 'juan_delacruz', NULL, 'Login', 'Login attempt (Success) for @juan_delacruz', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-30 06:09:56'),
+(783, 50, 'zylceelove_dalagon', 'User', 'Registration', 'Registered a new User account @zylceelove_dalagon', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-30 06:32:27'),
+(784, 1, 'juan_delacruz', 'SuperAdmin', 'Registration', 'Approved registration for Zylcee Love Dalagon', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-30 06:33:22'),
+(785, 50, 'zylceelove_dalagon', NULL, 'Login', 'Login attempt (Success) for @zylceelove_dalagon', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-30 06:33:59'),
+(786, 50, 'zylceelove_dalagon', 'User', 'Logout', 'User @zylceelove_dalagon logged out', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-30 06:42:04'),
+(787, 1, 'juan_delacruz', NULL, 'Login', 'Login attempt (Success) for @juan_delacruz', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-30 07:16:33'),
+(788, 1, 'juan_delacruz', NULL, 'Login', 'Login attempt (Success) for @juan_delacruz', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-30 10:04:19'),
+(789, 42, 'shan_bugahod', NULL, 'Login', 'Login attempt (Success) for @shan_bugahod', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0', '2026-12-14 13:12:28'),
+(790, 42, 'shan_bugahod', 'User', 'Logout', 'User @shan_bugahod logged out', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0', '2026-12-14 13:12:36'),
+(791, 1, 'juan_delacruz', NULL, 'Login', 'Login attempt (Success) for @juan_delacruz', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0', '2026-12-14 13:12:55'),
+(792, 1, 'juan_delacruz', 'SuperAdmin', 'Account', 'Reset password for Lyka Maraon', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0', '2026-12-14 13:15:37'),
+(793, 1, 'juan_delacruz', 'SuperAdmin', 'Logout', 'User @juan_delacruz logged out', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0', '2026-12-14 13:15:43'),
+(794, 49, 'lyka_maraon', NULL, 'Login', 'Login attempt (Success) for @lyka_maraon', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0', '2026-12-14 13:16:04'),
+(795, 49, 'lyka_maraon', 'User', 'Security', 'Wrong password while switching role', 'Failed', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0', '2026-12-14 13:17:37'),
+(796, 49, 'lyka_maraon', 'User', 'Security', 'Wrong password while switching role', 'Failed', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0', '2026-12-14 13:18:03'),
+(797, 49, 'lyka_maraon', 'User', 'Logout', 'User @lyka_maraon logged out', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0', '2026-12-14 13:18:14'),
+(798, 1, 'juan_delacruz', NULL, 'Login', 'Login attempt (Success) for @juan_delacruz', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0', '2026-12-14 13:53:03'),
+(799, 1, 'juan_delacruz', 'SuperAdmin', 'Logout', 'User @juan_delacruz logged out', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0', '2026-12-14 13:57:18'),
+(800, 1, 'juan_delacruz', NULL, 'Login', 'Login attempt (Success) for @juan_delacruz', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0', '2026-12-14 14:09:47'),
+(801, 1, 'juan_delacruz', NULL, 'Login', 'Login attempt (Success) for @juan_delacruz', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0', '2026-12-14 15:11:58');
 
 -- --------------------------------------------------------
 
@@ -715,15 +785,17 @@ INSERT INTO `admin_privileges` (`user_id`, `can_add_user`, `can_approve_registra
 (41, 1, 1, 1, 1, 1, 1, 1, '2026-09-20 11:33:47'),
 (42, 1, 1, 1, 1, 1, 1, 1, '2026-09-20 12:03:02'),
 (44, 1, 1, 1, 1, 1, 1, 1, '2026-10-08 11:57:46'),
-(47, 1, 1, 1, 1, 1, 1, 1, '2026-10-12 06:11:29');
+(47, 1, 1, 1, 1, 1, 1, 1, '2026-10-12 06:11:29'),
+(48, 1, 1, 1, 1, 1, 1, 1, '2026-11-29 03:43:29'),
+(49, 1, 1, 1, 1, 1, 1, 1, '2026-11-29 04:01:47');
 
 -- --------------------------------------------------------
 
 --
--- Table structure for table `attendance_admin_scopes`
+-- Table structure for table `attendance_admin_scopes_backup_20261129`
 --
 
-CREATE TABLE `attendance_admin_scopes` (
+CREATE TABLE `attendance_admin_scopes_backup_20261129` (
   `user_id` int(11) NOT NULL,
   `organization_name` varchar(255) NOT NULL,
   `scope_type` enum('all','college','program') NOT NULL,
@@ -733,10 +805,10 @@ CREATE TABLE `attendance_admin_scopes` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
--- Dumping data for table `attendance_admin_scopes`
+-- Dumping data for table `attendance_admin_scopes_backup_20261129`
 --
 
-INSERT INTO `attendance_admin_scopes` (`user_id`, `organization_name`, `scope_type`, `scope_value`, `created_by`, `created_at`) VALUES
+INSERT INTO `attendance_admin_scopes_backup_20261129` (`user_id`, `organization_name`, `scope_type`, `scope_value`, `created_by`, `created_at`) VALUES
 (44, 'League of Information Technology Society', 'program', 'BSIT', 1, '2026-10-08 11:57:46'),
 (47, 'LSG', 'college', 'CEIT', 1, '2026-10-12 06:11:29');
 
@@ -793,22 +865,27 @@ CREATE TABLE `attendance_events` (
   `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
   `updated_at` timestamp NOT NULL DEFAULT current_timestamp() ON UPDATE current_timestamp(),
   `parent_event_id` int(11) DEFAULT NULL,
-  `is_enabled` tinyint(1) NOT NULL DEFAULT 1
+  `is_enabled` tinyint(1) NOT NULL DEFAULT 1,
+  `requested_by_admin` tinyint(1) NOT NULL DEFAULT 0,
+  `review_state` enum('Pending','Approved','Denied','Cancelled') NOT NULL DEFAULT 'Pending',
+  `denial_reason` varchar(500) DEFAULT NULL,
+  `reviewed_by` int(11) DEFAULT NULL,
+  `reviewed_at` datetime DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Dumping data for table `attendance_events`
 --
 
-INSERT INTO `attendance_events` (`id`, `event_name`, `organization_name`, `event_date`, `session`, `attendance_type`, `time_start`, `time_late`, `time_absent`, `configured_by`, `configured_by_user_id`, `schedule_key`, `status`, `created_at`, `updated_at`, `parent_event_id`, `is_enabled`) VALUES
-(2, 'LCO Days', 'LCO', '2026-09-20', 'Evening', 'OUT', '23:15:00', '23:40:00', '23:59:00', 1, '2026-0001', '5e4915a5853ffe9ff749891887cf6e3041d438da0969cc015ff807416a41767b', 'Approved', '2026-09-20 13:04:13', '2026-09-20 15:16:22', 5, 1),
-(5, 'Kumbati', 'USG', '2026-09-21', 'Afternoon', 'OUT', '16:00:00', '16:30:00', '16:50:00', 1, '2026-0001', '9db458baf1fd4e0280a6909bd4d0611dcfb7546841d4c88df57995f86b1c6ff8', 'Approved', '2026-09-21 06:43:16', '2026-09-21 06:47:42', 1, 1),
-(6, 'Kumbati', 'USG', '2026-10-01', 'Morning', 'IN', '08:00:00', '08:15:00', '08:30:00', 1, '2026-0001', 'caeb145ead34bec5dd9944e31c39f291e41205e1de3dfcc9d33989758a91f0dd', 'Approved', '2026-10-01 09:10:45', '2026-10-01 09:10:45', 2, 1),
-(8, 'Kumbati', 'USG', '2026-10-06', 'Evening', 'OUT', '00:00:00', '00:30:00', '00:50:00', 1, '2026-0001', '8c6155992e1c021c18c8c736eb069a7c8f3aeb5539d3b58724737387dd1382f3', 'Approved', '2026-10-02 16:00:18', '2026-10-06 07:07:00', 4, 1),
-(9, 'Kumbati', 'USG', '2026-10-03', 'Morning', 'IN', '08:00:00', '08:15:00', '08:30:00', 1, '2026-0001', '3cbd05139df2309a41e520d72f4c9e4dcb636adeabbc5025e579437ad70e659e', 'Approved', '2026-10-06 07:06:18', '2026-10-06 07:06:18', 3, 1),
-(11, 'IT DAYS', 'League of Information Technology Society', '2026-10-08', 'Evening', 'IN', '23:00:00', '23:20:00', '23:58:00', 1, '2026-0001', 'd2ad3f1d5665eaabb0f68ba811546e59c0379d3478626fb066cea656e49d85b3', 'Approved', '2026-10-08 15:08:22', '2026-10-08 15:08:22', NULL, 1),
-(12, 'IT DAYS', 'League of Information Technology Society', '2026-10-09', 'Morning', 'OUT', '00:10:00', '00:30:00', '01:30:00', 1, '2026-0001', '329f9aa664394aac6f0230fccb69706174ef9b75b0ee40713a5fedfd8ec3faba', 'Approved', '2026-10-08 16:30:38', '2026-10-08 16:32:19', NULL, 1),
-(14, 'CEIT Days', 'LSG', '2026-10-12', 'Afternoon', 'IN', '14:19:00', '14:23:00', '14:25:00', 47, '2026-0011', '5e797211f0c37a64a537f5a190c8073cc216e396f37b88b7fac0e2a529793fff', 'Approved', '2026-10-12 06:22:04', '2026-10-12 06:22:16', NULL, 1);
+INSERT INTO `attendance_events` (`id`, `event_name`, `organization_name`, `event_date`, `session`, `attendance_type`, `time_start`, `time_late`, `time_absent`, `configured_by`, `configured_by_user_id`, `schedule_key`, `status`, `created_at`, `updated_at`, `parent_event_id`, `is_enabled`, `requested_by_admin`, `review_state`, `denial_reason`, `reviewed_by`, `reviewed_at`) VALUES
+(2, 'LCO Days', 'LCO', '2026-09-20', 'Evening', 'OUT', '23:15:00', '23:40:00', '23:59:00', 1, '2026-0001', '5e4915a5853ffe9ff749891887cf6e3041d438da0969cc015ff807416a41767b', 'Approved', '2026-09-20 13:04:13', '2026-09-20 15:16:22', 5, 1, 0, 'Pending', NULL, NULL, NULL),
+(5, 'Kumbati', 'USG', '2026-09-21', 'Afternoon', 'OUT', '16:00:00', '16:30:00', '16:50:00', 1, '2026-0001', '9db458baf1fd4e0280a6909bd4d0611dcfb7546841d4c88df57995f86b1c6ff8', 'Approved', '2026-09-21 06:43:16', '2026-09-21 06:47:42', 1, 1, 0, 'Pending', NULL, NULL, NULL),
+(6, 'Kumbati', 'USG', '2026-10-01', 'Morning', 'IN', '08:00:00', '08:15:00', '08:30:00', 1, '2026-0001', 'caeb145ead34bec5dd9944e31c39f291e41205e1de3dfcc9d33989758a91f0dd', 'Approved', '2026-10-01 09:10:45', '2026-10-01 09:10:45', 2, 1, 0, 'Pending', NULL, NULL, NULL),
+(8, 'Kumbati', 'USG', '2026-10-06', 'Evening', 'OUT', '00:00:00', '00:30:00', '00:50:00', 1, '2026-0001', '8c6155992e1c021c18c8c736eb069a7c8f3aeb5539d3b58724737387dd1382f3', 'Approved', '2026-10-02 16:00:18', '2026-10-06 07:07:00', 4, 1, 0, 'Pending', NULL, NULL, NULL),
+(9, 'Kumbati', 'USG', '2026-10-03', 'Morning', 'IN', '08:00:00', '08:15:00', '08:30:00', 1, '2026-0001', '3cbd05139df2309a41e520d72f4c9e4dcb636adeabbc5025e579437ad70e659e', 'Approved', '2026-10-06 07:06:18', '2026-10-06 07:06:18', 3, 1, 0, 'Pending', NULL, NULL, NULL),
+(11, 'IT DAYS', 'League of Information Technology Society', '2026-10-08', 'Evening', 'IN', '23:00:00', '23:20:00', '23:58:00', 1, '2026-0001', 'd2ad3f1d5665eaabb0f68ba811546e59c0379d3478626fb066cea656e49d85b3', 'Approved', '2026-10-08 15:08:22', '2026-10-08 15:08:22', NULL, 1, 0, 'Pending', NULL, NULL, NULL),
+(12, 'IT DAYS', 'League of Information Technology Society', '2026-10-09', 'Morning', 'OUT', '00:10:00', '00:30:00', '01:30:00', 1, '2026-0001', '329f9aa664394aac6f0230fccb69706174ef9b75b0ee40713a5fedfd8ec3faba', 'Approved', '2026-10-08 16:30:38', '2026-10-08 16:32:19', NULL, 1, 0, 'Pending', NULL, NULL, NULL),
+(14, 'CEIT Days', 'LSG', '2026-10-12', 'Afternoon', 'IN', '14:19:00', '14:23:00', '14:25:00', 47, '2026-0011', '5e797211f0c37a64a537f5a190c8073cc216e396f37b88b7fac0e2a529793fff', 'Approved', '2026-10-12 06:22:04', '2026-10-12 06:22:16', NULL, 1, 0, 'Pending', NULL, NULL, NULL);
 
 -- --------------------------------------------------------
 
@@ -854,6 +931,70 @@ INSERT INTO `attendance_event_history` (`id`, `event_id`, `action`, `actor_user_
 (19, 13, 'Updated', 1, '2026-0001', 'juan_delacruz', 'SuperAdmin', 'Updated attendance schedule: IT DAYS', '[{\"field\":\"session\",\"label\":\"Session\",\"from\":\"Morning\",\"to\":\"Afternoon\"},{\"field\":\"attendance_type\",\"label\":\"Type\",\"from\":\"OUT\",\"to\":\"IN\"},{\"field\":\"time_start\",\"label\":\"Time Start\",\"from\":\"10:31 AM\",\"to\":\"1:20 PM\"},{\"field\":\"time_late\",\"label\":\"Late\",\"from\":\"10:33 AM\",\"to\":\"1:40 PM\"},{\"field\":\"time_absent\",\"label\":\"Absent\",\"from\":\"10:35 AM\",\"to\":\"1:50 PM\"}]', '2026-10-12 05:25:11'),
 (20, 14, 'Created', 47, '2026-0011', 'nathaniel_palco', 'Admin', 'Added attendance schedule: CEIT Days', '[{\"field\":\"event_name\",\"label\":\"Event\",\"from\":\"\",\"to\":\"CEIT Days\"},{\"field\":\"organization_name\",\"label\":\"Organization\",\"from\":\"\",\"to\":\"LSG\"},{\"field\":\"event_date\",\"label\":\"Date\",\"from\":\"\",\"to\":\"Oct 12, 2026\"},{\"field\":\"session\",\"label\":\"Session\",\"from\":\"\",\"to\":\"Afternoon\"},{\"field\":\"attendance_type\",\"label\":\"Type\",\"from\":\"\",\"to\":\"IN\"},{\"field\":\"time_start\",\"label\":\"Time Start\",\"from\":\"\",\"to\":\"2:19 PM\"},{\"field\":\"time_late\",\"label\":\"Late\",\"from\":\"\",\"to\":\"2:23 PM\"},{\"field\":\"time_absent\",\"label\":\"Absent\",\"from\":\"\",\"to\":\"2:25 PM\"},{\"field\":\"status\",\"label\":\"Status\",\"from\":\"\",\"to\":\"Pending\"}]', '2026-10-12 06:22:04'),
 (21, 14, 'Updated', 1, '2026-0001', 'juan_delacruz', 'SuperAdmin', 'Updated attendance schedule: CEIT Days', '[{\"field\":\"status\",\"label\":\"Status\",\"from\":\"Pending\",\"to\":\"Approved\"}]', '2026-10-12 06:22:16');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `attendance_organizations`
+--
+
+CREATE TABLE `attendance_organizations` (
+  `id` int(11) NOT NULL,
+  `name` varchar(255) NOT NULL,
+  `scope_type` enum('all','college','program','members') NOT NULL DEFAULT 'all',
+  `scope_value` varchar(80) NOT NULL DEFAULT '',
+  `created_by` int(11) NOT NULL DEFAULT 0,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `attendance_organizations`
+--
+
+INSERT INTO `attendance_organizations` (`id`, `name`, `scope_type`, `scope_value`, `created_by`, `created_at`) VALUES
+(1, 'League of Information Technology Society', 'program', 'BSIT', 1, '2026-10-08 11:57:46'),
+(2, 'LSG', 'college', 'CEIT', 1, '2026-10-12 06:11:29'),
+(9, 'Org2 lang sa CBA', 'college', 'CBA', 1, '2026-11-29 03:30:38'),
+(16, 'LSG-CEIT', 'college', 'CEIT', 1, '2026-11-29 03:43:29');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `attendance_organization_admins`
+--
+
+CREATE TABLE `attendance_organization_admins` (
+  `user_id` int(11) NOT NULL,
+  `organization_id` int(11) NOT NULL,
+  `previous_role` varchar(30) NOT NULL DEFAULT 'User',
+  `assigned_by` int(11) NOT NULL DEFAULT 0,
+  `assigned_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `attendance_organization_admins`
+--
+
+INSERT INTO `attendance_organization_admins` (`user_id`, `organization_id`, `previous_role`, `assigned_by`, `assigned_at`) VALUES
+(44, 1, 'User', 1, '2026-10-08 11:57:46'),
+(44, 2, 'User', 1, '2026-11-29 03:21:41'),
+(47, 2, 'User', 1, '2026-10-12 06:11:29'),
+(48, 16, 'User', 1, '2026-11-29 03:43:29'),
+(49, 1, 'User', 1, '2026-11-29 04:01:47'),
+(49, 2, 'User', 1, '2026-11-29 04:01:59');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `attendance_organization_members`
+--
+
+CREATE TABLE `attendance_organization_members` (
+  `organization_id` int(11) NOT NULL,
+  `user_id` int(11) NOT NULL,
+  `added_by` int(11) NOT NULL DEFAULT 0,
+  `added_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
 
@@ -984,6 +1125,20 @@ CREATE TABLE `delete_request_backups` (
 INSERT INTO `delete_request_backups` (`id`, `request_id`, `target_type`, `target_id`, `backup_data`, `created_at`, `restored_at`) VALUES
 (1, 2, 'login_log', 30, '{\"login_logs\":[{\"id\":30,\"user_id\":3,\"username\":\"jeth_taguran\",\"login_status\":\"Success\",\"login_time\":\"2026-09-06 00:52:41\",\"ip_address\":\"127.0.0.1\",\"device\":\"Desktop (Windows)\",\"browser\":\"Chrome\",\"os\":\"Windows 10\\/11\",\"user_agent\":\"Mozilla\\/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit\\/537.36 (KHTML, like Gecko) Chrome\\/152.0.0.0 Safari\\/537.36\"}]}', '2026-09-05 23:54:01', '2026-09-05 23:54:15'),
 (2, 3, 'login_log', 59, '{\"login_logs\":[{\"id\":59,\"user_id\":1,\"username\":\"juan_delacruz\",\"login_status\":\"Success\",\"login_time\":\"2026-09-06 06:27:17\",\"ip_address\":\"127.0.0.1\",\"device\":\"Desktop (Windows)\",\"browser\":\"Chrome\",\"os\":\"Windows 10\\/11\",\"user_agent\":\"Mozilla\\/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit\\/537.36 (KHTML, like Gecko) Chrome\\/152.0.0.0 Safari\\/537.36\"}]}', '2026-09-06 07:47:03', '2026-09-06 07:49:18');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `delete_request_proofs`
+--
+
+CREATE TABLE `delete_request_proofs` (
+  `request_id` int(11) NOT NULL,
+  `file_name` varchar(64) NOT NULL,
+  `mime_type` varchar(50) NOT NULL,
+  `original_name` varchar(255) NOT NULL,
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- --------------------------------------------------------
 
@@ -1325,7 +1480,33 @@ INSERT INTO `login_logs` (`id`, `user_id`, `username`, `login_status`, `login_ti
 (258, 45, 'rodel_maraon', 'Failed', '2026-10-12 05:22:53', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36 Edg/155.0.0.0'),
 (259, 3, 'jeth_taguran', 'Success', '2026-10-12 05:59:03', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36 Edg/155.0.0.0'),
 (260, 44, 'augustin_aboc', 'Success', '2026-10-12 06:00:15', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36'),
-(261, 47, 'nathaniel_palco', 'Success', '2026-10-12 06:18:23', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36');
+(261, 47, 'nathaniel_palco', 'Success', '2026-10-12 06:18:23', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36'),
+(262, 1, 'juan_delacruz', 'Failed', '2026-10-12 07:23:40', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36'),
+(263, 1, 'juan_delacruz', 'Success', '2026-10-12 07:23:49', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36'),
+(264, 47, 'nathaniel_palco', 'Failed', '2026-10-12 07:39:58', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36'),
+(265, 47, 'nathaniel_palco', 'Success', '2026-10-12 07:40:14', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/155.0.0.0 Safari/537.36'),
+(266, 1, 'juan_delacruz', 'Success', '2026-11-28 06:22:33', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0'),
+(267, 49, 'lyka_maraon', 'Success', '2026-11-28 06:41:27', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'),
+(268, 49, 'lyka_maraon', 'Success', '2026-11-28 06:46:08', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'),
+(269, 49, 'lyka_maraon', 'Success', '2026-11-28 06:53:03', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'),
+(270, 1, 'juan_delacruz', 'Failed', '2026-11-29 02:00:48', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0'),
+(271, 1, 'juan_delacruz', 'Success', '2026-11-29 02:00:58', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0'),
+(272, 49, 'lyka_maraon', 'Success', '2026-11-29 03:04:43', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'),
+(273, 47, 'nathaniel_palco', 'Success', '2026-11-29 03:05:41', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'),
+(274, 49, 'lyka_maraon', 'Success', '2026-11-29 03:47:20', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'),
+(278, 49, 'lyka_maraon', 'Success', '2026-11-29 04:02:10', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'),
+(279, 1, 'juan_delacruz', 'Success', '2026-11-30 05:11:14', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0'),
+(280, 42, 'shan_bugahod', 'Success', '2026-11-30 05:58:25', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0'),
+(281, 1, 'juan_delacruz', 'Success', '2026-11-30 06:09:56', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0'),
+(282, 50, 'zylceelove_dalagon', 'Success', '2026-11-30 06:33:59', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'),
+(283, 1, 'juan_delacruz', 'Success', '2026-11-30 07:16:33', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36'),
+(284, 1, 'juan_delacruz', 'Success', '2026-11-30 10:04:19', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0'),
+(285, 42, 'shan_bugahod', 'Success', '2026-12-14 13:12:28', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0'),
+(286, 1, 'juan_delacruz', 'Success', '2026-12-14 13:12:55', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0'),
+(287, 49, 'lyka_maraon', 'Success', '2026-12-14 13:16:04', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0'),
+(288, 1, 'juan_delacruz', 'Success', '2026-12-14 13:53:03', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0'),
+(289, 1, 'juan_delacruz', 'Success', '2026-12-14 14:09:47', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0'),
+(290, 1, 'juan_delacruz', 'Success', '2026-12-14 15:11:58', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0');
 
 -- --------------------------------------------------------
 
@@ -1492,7 +1673,9 @@ CREATE TABLE `organization_audit_logs` (
 INSERT INTO `organization_audit_logs` (`id`, `actor_user_id`, `organization_id`, `action`, `details_json`, `created_at`) VALUES
 (1, NULL, NULL, 'Migration applied', '{\"version\":\"001_organization_management\"}', '2026-10-08 10:46:47'),
 (2, 44, NULL, 'Email verified', '{\"purpose\":\"activation\"}', '2026-10-08 12:02:07'),
-(3, 47, NULL, 'Email verified', '{\"purpose\":\"activation\"}', '2026-10-12 06:16:01');
+(3, 47, NULL, 'Email verified', '{\"purpose\":\"activation\"}', '2026-10-12 06:16:01'),
+(4, 49, NULL, 'Email verified', '{\"purpose\":\"activation\"}', '2026-11-28 06:56:56'),
+(5, 50, NULL, 'Email verified', '{\"purpose\":\"activation\"}', '2026-11-30 06:34:56');
 
 -- --------------------------------------------------------
 
@@ -1630,7 +1813,9 @@ CREATE TABLE `organization_otp_challenges` (
 
 INSERT INTO `organization_otp_challenges` (`id`, `user_id`, `purpose`, `otp_hash`, `expires_at`, `attempts`, `consumed_at`, `created_at`) VALUES
 (1, 44, 'activation', '$2y$10$Jg.LWJKqC7eUV2iOnLFWsuV2DhVBJCLniu0DKkGAJhWra3HIvmJ4.', '2026-10-08 20:11:40', 1, '2026-10-08 20:02:07', '2026-10-08 12:01:40'),
-(2, 47, 'activation', '$2y$10$xFwwb9VJ63HLUT/TE7gqyObxb66B70YW5Y/Pp/3rBMgifXvhG9CNO', '2026-10-12 14:25:38', 1, '2026-10-12 14:16:01', '2026-10-12 06:15:38');
+(2, 47, 'activation', '$2y$10$xFwwb9VJ63HLUT/TE7gqyObxb66B70YW5Y/Pp/3rBMgifXvhG9CNO', '2026-10-12 14:25:38', 1, '2026-10-12 14:16:01', '2026-10-12 06:15:38'),
+(3, 49, 'activation', '$2y$10$4goLP2JwzUjtjujBFDpkqOoQ4NRSMnUgl.MwiDKgBLsQZsExwJEOO', '2026-11-28 15:06:36', 1, '2026-11-28 14:56:56', '2026-11-28 06:56:36'),
+(4, 50, 'activation', '$2y$10$qb4I5zBcT48hJEH07qcqHO.7ug3WmVZRJPd7RSSmi9Csiai5j7a/S', '2026-11-30 14:44:06', 1, '2026-11-30 14:34:56', '2026-11-30 06:34:06');
 
 -- --------------------------------------------------------
 
@@ -1649,10 +1834,15 @@ CREATE TABLE `organization_rate_limits` (
 --
 
 INSERT INTO `organization_rate_limits` (`bucket_hash`, `attempts`, `window_started`) VALUES
+('1cab5ef8d1c232bdf443c8a53ebc22e61fe5255fb45294212dab491c2ea0fb67', 2, '2026-12-14 21:17:37'),
 ('2263c3b416b6484f340a12bf750ad9aeaf7954bbca81a274c5e5fb8a950a3bb6', 1, '2026-10-12 14:15:33'),
 ('4550149b3624f4bcfac22c9dcfbe528bcccc498838980a2c80ae3633adacfb70', 1, '2026-10-12 14:16:01'),
+('542336413fc24f37cbd8b1f8e2c0326b54f6ccfaebb5d982e6ce357922460afb', 1, '2026-11-30 14:34:56'),
+('57c62b551b041c0f7830119948b66ac143cd3c178074fb31e6d005583e3128fd', 1, '2026-11-28 14:56:56'),
 ('67622cf90988a82b288aee4c2f3c4ab22369d6202d35045098520b5bcebdead1', 1, '2026-10-08 20:01:34'),
-('726ab904f7b0ecd419f3afc6eead469ba851f9ab99ff22ef283970722dc21a01', 1, '2026-10-08 20:02:07');
+('6d143d4c7626c51d698e4ef5d85d89debc5241793c06624949668e8bcc6c248e', 1, '2026-11-28 14:56:32'),
+('726ab904f7b0ecd419f3afc6eead469ba851f9ab99ff22ef283970722dc21a01', 1, '2026-10-08 20:02:07'),
+('c04ff60ca4813312ed90b6b366dfd3e20561eb0e9219c3b0b573b065d4530748', 1, '2026-11-30 14:34:00');
 
 -- --------------------------------------------------------
 
@@ -1772,6 +1962,27 @@ CREATE TABLE `rejected_registrations` (
 -- --------------------------------------------------------
 
 --
+-- Table structure for table `rfid_device_heartbeats`
+--
+
+CREATE TABLE `rfid_device_heartbeats` (
+  `device_key` varchar(64) NOT NULL,
+  `ip_address` varchar(45) NOT NULL DEFAULT '',
+  `last_seen_at` datetime NOT NULL,
+  `last_action` varchar(16) NOT NULL DEFAULT '',
+  `last_scan_at` datetime DEFAULT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `rfid_device_heartbeats`
+--
+
+INSERT INTO `rfid_device_heartbeats` (`device_key`, `ip_address`, `last_seen_at`, `last_action`, `last_scan_at`) VALUES
+('d4f7d8c5c92cae5ef25698386e1d0daf023d0dbce09c0fada21f3e9a3a3ffe99', '192.168.137.253', '2026-11-30 15:26:25', 'poll', '2026-11-30 15:23:06');
+
+-- --------------------------------------------------------
+
+--
 -- Table structure for table `rfid_readers`
 --
 
@@ -1840,12 +2051,15 @@ CREATE TABLE `scanned_uids` (
 --
 
 INSERT INTO `scanned_uids` (`id`, `rfid_uid`, `first_scanned_at`, `last_scanned_at`, `scan_count`, `enrolled_user_id`, `enrolled_at`) VALUES
-(1, '0000000000', '2026-10-03 00:42:22', '2026-10-03 00:42:22', 1, NULL, NULL),
+(1, '0000000000', '2026-10-03 00:42:22', '2026-10-03 00:42:22', 1, 49, '2026-11-28 14:40:30'),
 (2, '1F0045F08B', '2026-10-03 00:56:36', '2026-10-03 00:56:36', 1, NULL, NULL),
 (22, '1F0046D006', '2026-10-12 13:15:03', '2026-10-12 13:20:58', 3, 45, '2026-10-12 13:26:32'),
 (36, '1F0045CEAF', '2026-10-12 13:26:48', '2026-10-12 14:26:09', 7, NULL, NULL),
 (52, '1F0046CEF8', '2026-10-12 13:36:36', '2026-10-12 13:37:05', 3, 46, '2026-10-12 13:42:01'),
-(68, '1F002851CA', '2026-10-12 14:26:37', '2026-10-12 14:29:03', 2, 48, '2026-10-12 14:30:31');
+(68, '1F002851CA', '2026-10-12 14:26:37', '2026-10-12 14:29:03', 2, 48, '2026-10-12 14:30:31'),
+(98, '5900891F41', '2026-11-30 14:09:26', '2026-11-30 14:10:22', 3, NULL, NULL),
+(109, '5700733598', '2026-11-30 14:26:56', '2026-11-30 14:27:14', 2, 50, '2026-11-30 14:32:27'),
+(121, '5900882CF5', '2026-11-30 15:23:06', '2026-11-30 15:23:06', 1, NULL, NULL);
 
 -- --------------------------------------------------------
 
@@ -1913,7 +2127,54 @@ CREATE TABLE `superadmin_active_session` (
 --
 
 INSERT INTO `superadmin_active_session` (`lock_id`, `user_id`, `session_token`, `acquired_at`, `last_seen_at`, `expires_at`) VALUES
-(1, 1, '82c3b0d813c9c28c8af8d3ec401bdf2b9a2c68f6c10043a261e9bc0bc5f7c453', '2026-10-12 13:20:50', '2026-10-12 14:40:38', '2026-10-12 15:40:38');
+(1, 1, '67ab8a57f5f49e4a97c9c2ca1897ad48d0451f64d55660255f773e28cefa528b', '2026-12-14 23:11:58', '2026-12-14 23:20:49', '2026-12-14 23:35:49');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `system_logs`
+--
+
+CREATE TABLE `system_logs` (
+  `id` int(11) NOT NULL,
+  `user_id` int(11) DEFAULT NULL,
+  `username` varchar(100) DEFAULT NULL,
+  `role` varchar(30) DEFAULT NULL,
+  `log_category` varchar(20) NOT NULL,
+  `description` varchar(255) DEFAULT NULL,
+  `log_status` enum('Success','Failed') NOT NULL DEFAULT 'Success',
+  `ip_address` varchar(45) DEFAULT NULL,
+  `device` varchar(100) DEFAULT NULL,
+  `browser` varchar(100) DEFAULT NULL,
+  `os` varchar(100) DEFAULT NULL,
+  `user_agent` text DEFAULT NULL,
+  `logged_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `system_logs`
+--
+
+INSERT INTO `system_logs` (`id`, `user_id`, `username`, `role`, `log_category`, `description`, `log_status`, `ip_address`, `device`, `browser`, `os`, `user_agent`, `logged_at`) VALUES
+(1, 1, 'juan_delacruz', 'SuperAdmin', 'Session', 'Super Admin session expired and the active slot was released (@juan_delacruz)', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-30 05:11:14'),
+(2, 1, 'juan_delacruz', 'SuperAdmin', 'Session', 'Super Admin acquired the exclusive active session (@juan_delacruz)', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-30 05:11:14'),
+(3, 1, 'juan_delacruz', 'SuperAdmin', 'Session', 'Super Admin session expired and the active slot was released (@juan_delacruz)', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-30 06:09:56'),
+(4, 1, 'juan_delacruz', 'SuperAdmin', 'Session', 'Super Admin acquired the exclusive active session (@juan_delacruz)', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-30 06:09:56'),
+(5, 1, 'juan_delacruz', 'SuperAdmin', 'Email', 'Account approval accepted for delivery to z***@csucc.edu.ph.', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-30 06:33:26'),
+(6, 50, 'zylceelove_dalagon', 'User', 'Email', 'First-login code accepted for delivery to z***@csucc.edu.ph.', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-30 06:34:06'),
+(7, 50, 'zylceelove_dalagon', 'User', 'OTP', 'First-login email code verified.', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-30 06:34:56'),
+(8, 1, 'juan_delacruz', 'SuperAdmin', 'Session', 'Super Admin session expired and the active slot was released (@juan_delacruz)', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-30 07:16:33'),
+(9, 1, 'juan_delacruz', 'SuperAdmin', 'Session', 'Super Admin acquired the exclusive active session (@juan_delacruz)', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Chrome', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36', '2026-11-30 07:16:33'),
+(10, 1, 'juan_delacruz', 'SuperAdmin', 'Session', 'Super Admin session expired and the active slot was released (@juan_delacruz)', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-30 10:04:19'),
+(11, 1, 'juan_delacruz', 'SuperAdmin', 'Session', 'Super Admin acquired the exclusive active session (@juan_delacruz)', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36 Edg/158.0.0.0', '2026-11-30 10:04:19'),
+(12, 1, 'juan_delacruz', 'SuperAdmin', 'Session', 'Super Admin session expired and the active slot was released (@juan_delacruz)', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0', '2026-12-14 13:12:55'),
+(13, 1, 'juan_delacruz', 'SuperAdmin', 'Session', 'Super Admin acquired the exclusive active session (@juan_delacruz)', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0', '2026-12-14 13:12:55'),
+(14, 1, 'juan_delacruz', 'SuperAdmin', 'Session', 'Super Admin logged out and released the exclusive active session (@juan_delacruz)', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0', '2026-12-14 13:15:43'),
+(15, 1, 'juan_delacruz', 'SuperAdmin', 'Session', 'Super Admin acquired the exclusive active session (@juan_delacruz)', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0', '2026-12-14 13:53:03'),
+(16, 1, 'juan_delacruz', 'SuperAdmin', 'Session', 'Super Admin logged out and released the exclusive active session (@juan_delacruz)', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0', '2026-12-14 13:57:18'),
+(17, 1, 'juan_delacruz', 'SuperAdmin', 'Session', 'Super Admin acquired the exclusive active session (@juan_delacruz)', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0', '2026-12-14 14:09:47'),
+(18, 1, 'juan_delacruz', 'SuperAdmin', 'Session', 'Super Admin session expired and the active slot was released (@juan_delacruz)', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0', '2026-12-14 15:11:58'),
+(19, 1, 'juan_delacruz', 'SuperAdmin', 'Session', 'Super Admin acquired the exclusive active session (@juan_delacruz)', 'Success', '127.0.0.1', 'Desktop (Windows)', 'Edge', 'Windows 10/11', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 Edg/159.0.0.0', '2026-12-14 15:11:58');
 
 -- --------------------------------------------------------
 
@@ -1946,26 +2207,29 @@ CREATE TABLE `users` (
   `email_verified` tinyint(1) NOT NULL DEFAULT 0,
   `institutional_id` varchar(50) DEFAULT NULL,
   `contact_number` varchar(30) DEFAULT NULL,
-  `verified_email` varchar(100) DEFAULT NULL
+  `verified_email` varchar(100) DEFAULT NULL,
+  `post_setup_otp` tinyint(1) NOT NULL DEFAULT 0
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Dumping data for table `users`
 --
 
-INSERT INTO `users` (`id`, `user_id`, `first_name`, `middle_name`, `last_name`, `extension_name`, `date_of_birth`, `age`, `sex`, `username`, `email`, `password_hash`, `role`, `approval_status`, `is_blocked`, `is_superadmin_active`, `created_at`, `updated_at`, `is_active`, `must_change_password`, `setup_required`, `email_verified`, `institutional_id`, `contact_number`, `verified_email`) VALUES
-(1, '2026-0001', 'Juan', 'Santos', 'Dela Cruz', 'Sr.', '1995-06-15', 31, 'Male', 'juan_delacruz', 'juan.delacruz@csucc.edu.ph', '$2y$10$ufLgPlmg0W6nHFnxvphSReF9tKxgQQXYB08wdEWQIo/lUYNPUFTuS', 'SuperAdmin', 'Approved', 0, 1, '2026-09-05 20:31:24', '2026-10-02 16:04:13', 1, 0, 0, 1, NULL, NULL, 'juan.delacruz@csucc.edu.ph'),
-(3, '2026-0002', 'Jeth', 'Rivera', 'Taguran', '', '2004-10-16', 21, 'Male', 'jeth_taguran', 'jeth.taguran@csucc.edu.ph', '$2y$10$h3ZkyyfuOAHR/4BYdjpMEulMVl6xE3IoteRSSDFNHHN.JZjIUqyeW', 'User', 'Approved', 0, 0, '2026-09-05 21:01:48', '2026-10-08 16:26:26', 1, 0, 0, 1, NULL, NULL, 'jeth.taguran@csucc.edu.ph'),
-(38, '2026-0004', 'Jet', '', 'Rivera', '', '2004-10-16', 21, 'Male', 'jet_rivera', 'jethplane16@gmail.com', '$2y$10$tgj.Ez3TPyLE7cZGWXSZwOZ0vREFx2qaLSDqgkULSrpqbi9iWz8h.', 'User', 'Approved', 0, 0, '2026-09-13 04:46:06', '2026-09-13 04:47:31', 1, 0, 0, 1, NULL, NULL, 'jethplane16@gmail.com'),
-(39, '2026-0005', 'Shaje', '', 'Taguran', '', '2004-10-30', 21, 'Male', 'shaje_taguran', 'taguranshaje@gmail.com', '$2y$10$8nVcEgbRgGgu38gBnl7IL.7jta2YuS2j1Rez5MkJ8qj1bzGN3dCtO', 'Admin', 'Approved', 0, 0, '2026-09-13 05:42:43', '2026-09-13 05:50:05', 1, 0, 0, 1, NULL, NULL, 'taguranshaje@gmail.com'),
-(41, '2026-0007', '', '', '', '', NULL, NULL, NULL, 'taguran_jeth', 'taguranjeth@gmail.com', '$argon2id$v=19$m=65536,t=4,p=1$dlVOb3ZnY1Ezai5GQVJJdw$v3BHF/zVsNrQzR/ZsOcN3/KCgoYOyKv279Ust12nEck', 'Admin', 'Approved', 0, 0, '2026-09-20 11:33:47', '2026-09-20 11:38:28', 1, 0, 1, 1, NULL, NULL, 'taguranjeth@gmail.com'),
-(42, '2026-0006', 'Shan', '', 'Bugahod', '', '2005-09-30', 20, 'Female', 'shan_bugahod', 'bugahodshania@gmail.com', '$argon2id$v=19$m=65536,t=4,p=1$cGlzUWxMUmZqVTB2ZDNueg$Zwp2B42VsgwbE91GbqO/9EuvRJ7DvTi3dPn++cHqjVE', 'Admin', 'Approved', 0, 0, '2026-09-20 12:03:02', '2026-09-20 12:06:41', 1, 0, 0, 1, NULL, NULL, 'bugahodshania@gmail.com'),
-(43, '2026-0003', 'Shania', 'Gultiano', 'Bugahod', '', '2005-01-30', 21, 'Female', 'shania_bugahod', 'shania.bugahod@csucc.edu.ph', '$2y$10$/FI3jc902ZQC5zATUgwmDOCnwBvSwEogU4iWvb4skpUeYqiCfRcci', 'User', 'Approved', 0, 0, '2026-09-20 13:41:14', '2026-09-20 13:44:46', 1, 0, 0, 1, NULL, NULL, 'shania.bugahod@csucc.edu.ph'),
-(44, '2026-0008', 'Augustin', '', 'Aboc', '', '2000-01-01', 26, 'Male', 'augustin_aboc', 'augustin.aboc@csucc.edu.ph', '$2y$10$3sUT5vSy0qQ7ZOiUMxAvteJnigFXecTwXOhgcqWY23NmUajyQyZPy', 'Admin', 'Approved', 0, 0, '2026-10-08 11:57:46', '2026-10-12 06:00:55', 1, 0, 0, 1, NULL, NULL, 'augustin.aboc@csucc.edu.ph'),
-(45, '2026-0009', 'Rodel James', 'Galardo', 'Maraon', '', '2005-06-06', 21, 'Male', 'rodel_maraon', 'rodeljames.maraon@csucc.edu.ph', '$argon2id$v=19$m=65536,t=4,p=1$MVhkR3ZaSURWbnZJeTRLbg$9N9xiETBjkQCX154WtXvQ+wAaFydxTkXbn5VASoWp0U', 'User', 'Approved', 0, 0, '2026-10-12 05:22:31', '2026-10-12 05:26:32', 1, 0, 0, 1, '2023-0122', '09514618653', NULL),
-(46, '2026-0010', 'Eunice', 'Gultiano', 'Lorenzo', '', '2005-06-06', 21, 'Female', 'eunice_lorenzo', 'eunice.lorenzo@csucc.edu.ph', '$argon2id$v=19$m=65536,t=4,p=1$N0libEdwLkNOc1hwYkJQaA$K2qh26jwwE4uDXiFvL8g7kRhPvD1ozo7fTwa5wrCZ3Q', 'User', 'Approved', 0, 0, '2026-10-12 05:42:00', '2026-10-12 05:42:45', 1, 0, 0, 1, '2023-0055', '09123456465', NULL),
-(47, '2026-0011', 'Nathaniel', '', 'Palco', '', '2000-01-01', 26, 'Male', 'nathaniel_palco', 'nathaniel.palco@csucc.edu.ph', '$argon2id$v=19$m=65536,t=4,p=1$bTdrUWsyRVpOR3pZcy5qRQ$tadg/snZT8DSOXi4o6HgVT5+xrC6avqFBEZOeoxT5nA', 'Admin', 'Approved', 0, 0, '2026-10-12 06:11:29', '2026-10-12 06:18:09', 1, 0, 0, 1, NULL, NULL, 'nathaniel.palco@csucc.edu.ph'),
-(48, '2026-0012', 'Kenneth', '', 'Baldomar', '', '2005-06-06', 21, 'Female', 'kenneth_baldomar', 'kenneth.baldomar@gmail.com', '$argon2id$v=19$m=65536,t=4,p=1$VGhFRXBJMHR1QUhYRWh2Nw$v7zGEAlJ61O7GBrrhGZ68h1o4TcU2UWLoKA/c3nKI7Q', 'User', 'Approved', 0, 0, '2026-10-12 06:30:31', '2026-10-12 06:31:30', 1, 0, 0, 1, '2023-1016', '09124971069', NULL);
+INSERT INTO `users` (`id`, `user_id`, `first_name`, `middle_name`, `last_name`, `extension_name`, `date_of_birth`, `age`, `sex`, `username`, `email`, `password_hash`, `role`, `approval_status`, `is_blocked`, `is_superadmin_active`, `created_at`, `updated_at`, `is_active`, `must_change_password`, `setup_required`, `email_verified`, `institutional_id`, `contact_number`, `verified_email`, `post_setup_otp`) VALUES
+(1, '2026-0001', 'Juan', 'Santos', 'Dela Cruz', 'Sr.', '1995-06-15', 31, 'Male', 'juan_delacruz', 'juan.delacruz@csucc.edu.ph', '$2y$10$ufLgPlmg0W6nHFnxvphSReF9tKxgQQXYB08wdEWQIo/lUYNPUFTuS', 'SuperAdmin', 'Approved', 0, 1, '2026-09-05 20:31:24', '2026-12-14 15:11:58', 1, 0, 0, 1, NULL, NULL, 'juan.delacruz@csucc.edu.ph', 0),
+(3, '2026-0002', 'Jeth', 'Rivera', 'Taguran', '', '2004-10-16', 21, 'Male', 'jeth_taguran', 'jeth.taguran@csucc.edu.ph', '$2y$10$h3ZkyyfuOAHR/4BYdjpMEulMVl6xE3IoteRSSDFNHHN.JZjIUqyeW', 'User', 'Approved', 0, 0, '2026-09-05 21:01:48', '2026-10-12 07:23:24', 1, 0, 0, 1, NULL, NULL, 'jeth.taguran@csucc.edu.ph', 0),
+(38, '2026-0003', 'Jet', '', 'Rivera', '', '2004-10-16', 21, 'Male', 'jet_rivera', 'jethplane16@gmail.com', '$2y$10$tgj.Ez3TPyLE7cZGWXSZwOZ0vREFx2qaLSDqgkULSrpqbi9iWz8h.', 'User', 'Approved', 0, 0, '2026-09-13 04:46:06', '2026-10-12 07:23:24', 1, 0, 0, 1, NULL, NULL, 'jethplane16@gmail.com', 0),
+(39, '2026-0004', 'Shaje', '', 'Taguran', '', '2004-10-30', 22, 'Male', 'shaje_taguran', 'taguranshaje@gmail.com', '$2y$10$8nVcEgbRgGgu38gBnl7IL.7jta2YuS2j1Rez5MkJ8qj1bzGN3dCtO', 'User', 'Approved', 0, 0, '2026-09-13 05:42:43', '2026-11-29 03:28:53', 1, 0, 0, 1, NULL, NULL, 'taguranshaje@gmail.com', 0),
+(41, '2026-0005', '', '', '', '', NULL, NULL, NULL, 'taguran_jeth', 'taguranjeth@gmail.com', '$argon2id$v=19$m=65536,t=4,p=1$dlVOb3ZnY1Ezai5GQVJJdw$v3BHF/zVsNrQzR/ZsOcN3/KCgoYOyKv279Ust12nEck', 'Admin', 'Approved', 0, 0, '2026-09-20 11:33:47', '2026-10-12 07:23:24', 1, 0, 1, 1, NULL, NULL, 'taguranjeth@gmail.com', 0),
+(42, '2026-0006', 'Shan', '', 'Bugahod', '', '2005-09-30', 21, 'Female', 'shan_bugahod', 'bugahodshania@gmail.com', '$argon2id$v=19$m=65536,t=4,p=1$cGlzUWxMUmZqVTB2ZDNueg$Zwp2B42VsgwbE91GbqO/9EuvRJ7DvTi3dPn++cHqjVE', 'User', 'Approved', 0, 0, '2026-09-20 12:03:02', '2026-11-29 03:26:22', 1, 0, 0, 1, NULL, NULL, 'bugahodshania@gmail.com', 0),
+(43, '2026-0007', 'Shania', 'Gultiano', 'Bugahod', '', '2005-01-30', 21, 'Female', 'shania_bugahod', 'shania.bugahod@csucc.edu.ph', '$2y$10$/FI3jc902ZQC5zATUgwmDOCnwBvSwEogU4iWvb4skpUeYqiCfRcci', 'User', 'Approved', 0, 0, '2026-09-20 13:41:14', '2026-11-29 02:26:07', 1, 0, 0, 1, NULL, NULL, 'shania.bugahod@csucc.edu.ph', 0),
+(44, '2026-0008', 'Augustin', '', 'Aboc', '', '2000-01-01', 26, 'Male', 'augustin_aboc', 'augustin.aboc@csucc.edu.ph', '$2y$10$3sUT5vSy0qQ7ZOiUMxAvteJnigFXecTwXOhgcqWY23NmUajyQyZPy', 'Admin', 'Approved', 0, 0, '2026-10-08 11:57:46', '2026-10-12 07:23:24', 1, 0, 0, 1, NULL, NULL, 'augustin.aboc@csucc.edu.ph', 0),
+(45, '2026-0009', 'Rodel James', 'Galardo', 'Maraon', '', '2005-06-06', 21, 'Male', 'rodel_maraon', 'rodeljames.maraon@csucc.edu.ph', '$argon2id$v=19$m=65536,t=4,p=1$MVhkR3ZaSURWbnZJeTRLbg$9N9xiETBjkQCX154WtXvQ+wAaFydxTkXbn5VASoWp0U', 'User', 'Approved', 0, 0, '2026-10-12 05:22:31', '2026-11-29 02:46:43', 1, 0, 0, 1, '2023-0122', '09514618653', NULL, 0),
+(46, '2026-0010', 'Eunice', 'Gultiano', 'Lorenzo', '', '2005-06-06', 21, 'Female', 'eunice_lorenzo', 'eunice.lorenzo@csucc.edu.ph', '$argon2id$v=19$m=65536,t=4,p=1$N0libEdwLkNOc1hwYkJQaA$K2qh26jwwE4uDXiFvL8g7kRhPvD1ozo7fTwa5wrCZ3Q', 'User', 'Approved', 0, 0, '2026-10-12 05:42:00', '2026-11-29 02:25:39', 1, 0, 0, 1, '2023-0055', '09123456465', NULL, 0),
+(47, '2026-0011', 'Nathaniel', '', 'Palco', '', '2000-01-01', 26, 'Male', 'nathaniel_palco', 'nathaniel.palco@csucc.edu.ph', '$2y$10$V4F2l1eJK1o0mncZxHBfee300RZlJ3T5mrQn2J5rMh7l58LAH20Hy', 'Admin', 'Approved', 0, 0, '2026-10-12 06:11:29', '2026-11-29 03:05:25', 1, 0, 0, 1, NULL, NULL, 'nathaniel.palco@csucc.edu.ph', 0),
+(48, '2026-0012', 'Kenneth', '', 'Baldomar', '', '2005-06-06', 21, 'Female', 'kenneth_baldomar', 'kenneth.baldomar@gmail.com', '$argon2id$v=19$m=65536,t=4,p=1$VGhFRXBJMHR1QUhYRWh2Nw$v7zGEAlJ61O7GBrrhGZ68h1o4TcU2UWLoKA/c3nKI7Q', 'User', 'Approved', 0, 0, '2026-10-12 06:30:31', '2026-11-29 03:57:06', 1, 0, 0, 1, '2023-1016', '09124971069', NULL, 0),
+(49, '2026-0013', 'Lyka', '', 'Maraon', '', '2005-06-06', 21, 'Female', 'lyka_maraon', 'marsrodel@gmail.com', '$2y$10$oike1UwIF1CQ2Kn.WicYzOs/PDOA9HTBMa3nCKZP9AdKAI/S.jdkW', 'User', 'Approved', 0, 0, '2026-11-28 06:40:30', '2026-12-14 13:15:37', 1, 0, 0, 1, '2023-0123', '09124971068', 'marsrodel@gmail.com', 0),
+(50, '2026-0014', 'Zylcee Love', '', 'Dalagon', '', '2005-10-16', 21, 'Female', 'zylceelove_dalagon', 'zylceelove.dalagon@csucc.edu.ph', '$argon2id$v=19$m=65536,t=4,p=1$QU40WFRXdDNJMC4vaktjWQ$BbmiwkoM5oOJ4tVeqMx1ygQWzDiB3GdepH4bKJposas', 'User', 'Approved', 0, 0, '2026-11-30 06:32:27', '2026-11-30 06:34:56', 1, 0, 0, 1, '2023-0077', '09528153153', 'zylceelove.dalagon@csucc.edu.ph', 0);
 
 --
 -- Triggers `users`
@@ -2021,7 +2285,9 @@ INSERT INTO `user_addresses` (`id`, `user_id`, `street`, `barangay`, `city_munic
 (29, 46, 'Purok-4', 'Tolosa', 'Cabadbaran City', 'Agusan Del Norte', 'Philippines', '8605', '2026-10-12 05:42:00', '2026-10-12 05:42:00'),
 (30, 44, 'Purok-4', 'Tolosa', 'Cabadbaran City', 'Agusan Del Norte', 'Philippines', '8605', '2026-10-12 06:00:55', '2026-10-12 06:00:55'),
 (31, 47, 'Purok-3', 'Barangay-7', 'Cabadbaran City', 'Agusal Del Norte', 'Philippines', '8605', '2026-10-12 06:17:53', '2026-10-12 06:17:53'),
-(32, 48, 'Purok-4', 'Tolosa', 'Cabadbaran City', 'Agusan Del Norte', 'Philippines', '8605', '2026-10-12 06:30:31', '2026-10-12 06:30:31');
+(32, 48, 'Purok-4', 'Tolosa', 'Cabadbaran City', 'Agusan Del Norte', 'Philippines', '8605', '2026-10-12 06:30:31', '2026-10-12 06:30:31'),
+(33, 49, 'Purok-2', 'Barangay-7', 'Cabadbaran City', 'Agusan Del Norte', 'Philippines', '8605', '2026-11-28 06:40:30', '2026-11-28 06:40:30'),
+(34, 50, 'Purok-4', 'Uno', 'Magallanes', 'Agusan Del Norte', 'Philippines', '4815', '2026-11-30 06:32:27', '2026-11-30 06:32:27');
 
 -- --------------------------------------------------------
 
@@ -2082,7 +2348,9 @@ INSERT INTO `user_school_info` (`id`, `user_id`, `rfid_uid`, `college`, `program
 (2, 3, '4300C46DDF', 'CEIT', 'BS Electrical Engineering', '4th Year', '', '2026-10-02 16:16:28', '2026-10-08 16:26:26', 1, 1),
 (3, 45, '1F0046D006', 'CEIT', 'BS Information Technology', '4th Year', 'uploads/user_photos/2026-0009.jpg', '2026-10-12 05:22:31', '2026-10-12 05:22:31', 1, 3),
 (4, 46, '1F0046CEF8', 'CEIT', 'BS Information Technology', '4th Year', 'uploads/user_photos/2026-0010.jpg', '2026-10-12 05:42:01', '2026-10-12 05:42:01', 1, 3),
-(5, 48, '1F002851CA', 'CEIT', 'BS Information Technology', '4th Year', 'uploads/user_photos/2026-0012.jpg', '2026-10-12 06:30:31', '2026-10-12 06:30:31', 1, 3);
+(5, 48, '1F002851CA', 'CEIT', 'BS Information Technology', '4th Year', 'uploads/user_photos/2026-0012.jpg', '2026-10-12 06:30:31', '2026-10-12 06:30:31', 1, 3),
+(6, 49, '0000000000', 'CEIT', 'BS Information Technology', '4th Year', 'uploads/user_photos/2026-0013.jpg', '2026-11-28 06:40:30', '2026-11-28 06:40:30', 1, 3),
+(7, 50, '5700733598', 'CEIT', 'BS Information Technology', '4th Year', 'uploads/user_photos/2026-0014.jpg', '2026-11-30 06:32:27', '2026-11-30 06:32:27', 1, 3);
 
 -- --------------------------------------------------------
 
@@ -2118,7 +2386,9 @@ INSERT INTO `user_security_questions` (`id`, `user_id`, `q1`, `a1`, `q2`, `a2`, 
 (30, 45, 'Who is your best friend in Elementary?', '$2y$10$n4nEjTSzBlrJ3YOqBUzXte2lUoRmq5Nra9ze91fSv3WEJbPZ9m4Xi', 'What is the name of your favorite pet?', '$2y$10$KS6m67iu80gCyyyEPZ.i4etw4jydONSBAseuCFXYfNdIZj5fWgSUm', 'Who is your favorite teacher in high school?', '$2y$10$grL9dYDR43dZ2ekZLh6IoeruhkaakGN/kpUSj8BW0XKAXa6FetQwy', '2026-10-12 05:22:31', '2026-10-12 05:22:31'),
 (31, 46, 'Who is your best friend in Elementary?', '$2y$10$5GGJn76oJFhHVw1KPXvc3uXgaRb1sjZqsBnFFzMzeljWqEB.DrXvi', 'What is the name of your favorite pet?', '$2y$10$sCihYCfgs/5ktkqaIZbj8uSWMwMY1qeu7jjOGbmoB2I48bCpFVia6', 'Who is your favorite teacher in high school?', '$2y$10$0HA/nrdghwDil2DKuXszWulEScK9FqRfd77ZnA/ABRiCT9GYkwfvC', '2026-10-12 05:42:01', '2026-10-12 05:42:01'),
 (32, 47, 'Who is your best friend in Elementary?', '$2y$10$xrh0IfDCa1xUgfMVpOb/eumP/PiYSeN6AG1cGk9DfK0C59.cnhWam', 'What is the name of your favorite pet?', '$2y$10$N12ERrhHrgM8mrlJCfVRTeiWkJlqtIDZSArT/m1QLtpE0dSx9vpxK', 'Who is your favorite teacher in high school?', '$2y$10$Qj1mi6JaoUlTgHPOtw5mD.0BVd18GELUkZZwOFTi99fGbpgKLfIsu', '2026-10-12 06:18:09', '2026-10-12 06:18:09'),
-(33, 48, 'Who is your best friend in Elementary?', '$2y$10$iyHSvpkwT2DoP2dtSWyKVe.sr7nr8dmDzMswzAqshtNuimb03IYsa', 'What is the name of your favorite pet?', '$2y$10$nwyWckxhojNishwn2O9FhOpfFWwE.ozIrj5ML8W6XInOw8tnjA1By', 'Who is your favorite teacher in high school?', '$2y$10$qOz6LecE.fGw98kmD/Xtl.cc9N2pIGJpGyoqm/NyabwCbDqolKsjG', '2026-10-12 06:30:31', '2026-10-12 06:30:31');
+(33, 48, 'Who is your best friend in Elementary?', '$2y$10$iyHSvpkwT2DoP2dtSWyKVe.sr7nr8dmDzMswzAqshtNuimb03IYsa', 'What is the name of your favorite pet?', '$2y$10$nwyWckxhojNishwn2O9FhOpfFWwE.ozIrj5ML8W6XInOw8tnjA1By', 'Who is your favorite teacher in high school?', '$2y$10$qOz6LecE.fGw98kmD/Xtl.cc9N2pIGJpGyoqm/NyabwCbDqolKsjG', '2026-10-12 06:30:31', '2026-10-12 06:30:31'),
+(34, 49, 'Who is your best friend in Elementary?', '$2y$10$RPXSaPGz6zWDivn64JtnUuqzkGXhm1ntItW3jhkvr35jHtXkpoYjG', 'What is the name of your favorite pet?', '$2y$10$344j620BrR0TgOlzDur9..NeX51wOKhM9KrJhfHUXypyHDEDpi99C', 'Who is your favorite teacher in high school?', '$2y$10$kKQB2GTXQTChy/kJLDw4wuGPAaBIVTtutEp8hzDW5FyllWc6mRq72', '2026-11-28 06:40:30', '2026-11-28 06:40:30'),
+(35, 50, 'Who is your best friend in Elementary?', '$2y$10$.kDwJB05D19062Jo5Dma1e72TjcIgewT7R/w.4AbI7twodm1YQnUm', 'What is the name of your favorite pet?', '$2y$10$wwH76IMT7uLC/dW8Jza5EelZX0xO9alq1mxNByMo69f/Xnra6esd2', 'Who is your favorite teacher in high school?', '$2y$10$wDqGkn0iN4.ThQviOC7f6O5bkqbd5SdgVntsFzfrDo92hNeelR8kS', '2026-11-30 06:32:27', '2026-11-30 06:32:27');
 
 -- --------------------------------------------------------
 
@@ -2143,13 +2413,15 @@ CREATE TABLE `user_sessions` (
 --
 
 INSERT INTO `user_sessions` (`id`, `user_id`, `session_token`, `created_at`, `expires_at`, `is_active`, `failed_attempts`, `locked_until`, `lock_stage`) VALUES
-(1, 1, 'e004c0732e02ab9c2d3372ba34345989123cfe5419084f0f', '2026-09-05 20:46:02', '2026-10-12 15:40:38', 1, 0, NULL, 0),
+(1, 1, '46858022c08f96209e487d0a70606f0fdce2de66690d2dca', '2026-12-14 15:11:58', '2026-12-14 23:35:49', 1, 0, NULL, 0),
 (2, 3, NULL, '2026-09-05 21:16:49', '2026-10-12 14:12:03', 0, 0, NULL, 0),
 (21, 39, '3b4f9c386fb8b7d8f79e4b4823763f6f98d447f5466a2fd4', '2026-09-13 05:43:33', '2026-09-14 21:43:33', 1, 0, NULL, 0),
-(23, 42, NULL, '2026-09-20 12:05:57', '2026-10-08 18:19:18', 0, 0, NULL, 0),
+(23, 42, NULL, '2026-12-14 13:12:28', '2026-12-14 21:12:36', 0, 0, NULL, 0),
 (24, 43, NULL, '2026-09-21 02:42:03', '2026-09-21 15:16:49', 0, 0, NULL, 0),
 (25, 44, NULL, '2026-10-08 12:05:26', '2026-10-12 14:26:45', 0, 0, NULL, 0),
-(26, 47, '848e37d3bb851219060bc06f18589c3bd30904cf87baabc0', '2026-10-12 06:18:22', '2026-10-13 14:18:23', 1, 0, NULL, 0);
+(26, 47, NULL, '2026-10-12 06:18:22', '2026-11-29 11:47:09', 0, 0, NULL, 0),
+(27, 49, NULL, '2026-12-14 13:16:04', '2026-12-14 21:18:14', 0, 0, NULL, 0),
+(45, 50, NULL, '2026-11-30 06:33:59', '2026-11-30 14:42:04', 0, 0, NULL, 0);
 
 -- --------------------------------------------------------
 
@@ -2196,9 +2468,9 @@ ALTER TABLE `admin_privileges`
   ADD KEY `idx_admin_privileges_user` (`user_id`);
 
 --
--- Indexes for table `attendance_admin_scopes`
+-- Indexes for table `attendance_admin_scopes_backup_20261129`
 --
-ALTER TABLE `attendance_admin_scopes`
+ALTER TABLE `attendance_admin_scopes_backup_20261129`
   ADD PRIMARY KEY (`user_id`);
 
 --
@@ -2229,6 +2501,27 @@ ALTER TABLE `attendance_event_history`
   ADD PRIMARY KEY (`id`),
   ADD KEY `idx_event_history_event` (`event_id`),
   ADD KEY `idx_event_history_created` (`created_at`);
+
+--
+-- Indexes for table `attendance_organizations`
+--
+ALTER TABLE `attendance_organizations`
+  ADD PRIMARY KEY (`id`),
+  ADD UNIQUE KEY `uq_attendance_org_name` (`name`);
+
+--
+-- Indexes for table `attendance_organization_admins`
+--
+ALTER TABLE `attendance_organization_admins`
+  ADD PRIMARY KEY (`user_id`,`organization_id`),
+  ADD KEY `idx_attendance_org_admin_org` (`organization_id`);
+
+--
+-- Indexes for table `attendance_organization_members`
+--
+ALTER TABLE `attendance_organization_members`
+  ADD PRIMARY KEY (`organization_id`,`user_id`),
+  ADD KEY `idx_attendance_org_member_user` (`user_id`);
 
 --
 -- Indexes for table `attendance_records`
@@ -2267,6 +2560,12 @@ ALTER TABLE `delete_request_backups`
   ADD UNIQUE KEY `request_id` (`request_id`),
   ADD KEY `idx_request_id` (`request_id`),
   ADD KEY `idx_target` (`target_type`,`target_id`);
+
+--
+-- Indexes for table `delete_request_proofs`
+--
+ALTER TABLE `delete_request_proofs`
+  ADD PRIMARY KEY (`request_id`);
 
 --
 -- Indexes for table `events`
@@ -2451,6 +2750,12 @@ ALTER TABLE `rejected_registrations`
   ADD KEY `idx_rejected_at` (`rejected_at`);
 
 --
+-- Indexes for table `rfid_device_heartbeats`
+--
+ALTER TABLE `rfid_device_heartbeats`
+  ADD PRIMARY KEY (`device_key`);
+
+--
 -- Indexes for table `rfid_readers`
 --
 ALTER TABLE `rfid_readers`
@@ -2518,6 +2823,14 @@ ALTER TABLE `superadmin_active_session`
   ADD PRIMARY KEY (`lock_id`),
   ADD KEY `idx_sa_session_user` (`user_id`),
   ADD KEY `idx_sa_session_expires` (`expires_at`);
+
+--
+-- Indexes for table `system_logs`
+--
+ALTER TABLE `system_logs`
+  ADD PRIMARY KEY (`id`),
+  ADD KEY `idx_system_user` (`user_id`),
+  ADD KEY `idx_system_logged` (`logged_at`);
 
 --
 -- Indexes for table `users`
@@ -2595,7 +2908,7 @@ ALTER TABLE `account_setup_tokens`
 -- AUTO_INCREMENT for table `activity_logs`
 --
 ALTER TABLE `activity_logs`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=692;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=802;
 
 --
 -- AUTO_INCREMENT for table `attendance_concerns`
@@ -2607,13 +2920,19 @@ ALTER TABLE `attendance_concerns`
 -- AUTO_INCREMENT for table `attendance_events`
 --
 ALTER TABLE `attendance_events`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=15;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=17;
 
 --
 -- AUTO_INCREMENT for table `attendance_event_history`
 --
 ALTER TABLE `attendance_event_history`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=22;
+
+--
+-- AUTO_INCREMENT for table `attendance_organizations`
+--
+ALTER TABLE `attendance_organizations`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=23;
 
 --
 -- AUTO_INCREMENT for table `attendance_records`
@@ -2655,7 +2974,7 @@ ALTER TABLE `event_target_audiences`
 -- AUTO_INCREMENT for table `login_logs`
 --
 ALTER TABLE `login_logs`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=262;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=291;
 
 --
 -- AUTO_INCREMENT for table `notifications`
@@ -2685,7 +3004,7 @@ ALTER TABLE `organization_admin_requests`
 -- AUTO_INCREMENT for table `organization_audit_logs`
 --
 ALTER TABLE `organization_audit_logs`
-  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=4;
+  MODIFY `id` bigint(20) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=6;
 
 --
 -- AUTO_INCREMENT for table `organization_categories`
@@ -2709,7 +3028,7 @@ ALTER TABLE `organization_memberships`
 -- AUTO_INCREMENT for table `organization_otp_challenges`
 --
 ALTER TABLE `organization_otp_challenges`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=3;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
 
 --
 -- AUTO_INCREMENT for table `programs`
@@ -2739,7 +3058,7 @@ ALTER TABLE `rfid_scan_attempts`
 -- AUTO_INCREMENT for table `scanned_uids`
 --
 ALTER TABLE `scanned_uids`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=76;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=125;
 
 --
 -- AUTO_INCREMENT for table `school_catalog_mappings`
@@ -2760,34 +3079,40 @@ ALTER TABLE `student_enrollments`
   MODIFY `id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
+-- AUTO_INCREMENT for table `system_logs`
+--
+ALTER TABLE `system_logs`
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=20;
+
+--
 -- AUTO_INCREMENT for table `users`
 --
 ALTER TABLE `users`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=49;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=51;
 
 --
 -- AUTO_INCREMENT for table `user_addresses`
 --
 ALTER TABLE `user_addresses`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=33;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=35;
 
 --
 -- AUTO_INCREMENT for table `user_school_info`
 --
 ALTER TABLE `user_school_info`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=6;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=8;
 
 --
 -- AUTO_INCREMENT for table `user_security_questions`
 --
 ALTER TABLE `user_security_questions`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=34;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=36;
 
 --
 -- AUTO_INCREMENT for table `user_sessions`
 --
 ALTER TABLE `user_sessions`
-  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=27;
+  MODIFY `id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=46;
 
 --
 -- Constraints for dumped tables
@@ -2804,6 +3129,20 @@ ALTER TABLE `account_setup_tokens`
 --
 ALTER TABLE `admin_privileges`
   ADD CONSTRAINT `admin_privileges_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE;
+
+--
+-- Constraints for table `attendance_organization_admins`
+--
+ALTER TABLE `attendance_organization_admins`
+  ADD CONSTRAINT `fk_attendance_org_admin_org` FOREIGN KEY (`organization_id`) REFERENCES `attendance_organizations` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_attendance_org_admin_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE;
+
+--
+-- Constraints for table `attendance_organization_members`
+--
+ALTER TABLE `attendance_organization_members`
+  ADD CONSTRAINT `fk_attendance_org_member_org` FOREIGN KEY (`organization_id`) REFERENCES `attendance_organizations` (`id`) ON DELETE CASCADE,
+  ADD CONSTRAINT `fk_attendance_org_member_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE;
 
 --
 -- Constraints for table `events`

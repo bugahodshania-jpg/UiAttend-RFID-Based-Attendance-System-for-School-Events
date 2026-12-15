@@ -16,6 +16,12 @@ require_once __DIR__ . '/delete_request_evidence.php';
 // (server/switch_role.php). While in admin mode the session acts as role Admin for that
 // organization only; see attendanceEffectiveRole().
 // Events and attendance records still refer to an organization by its name.
+//
+// Student scope: 'all', 'college', 'program', or 'members'. A 'members' organization
+// (religious, music, interest clubs) covers only the students on its own list,
+// attendance_organization_members, whatever their college. Only the Super Admin edits that
+// list: an organization's admins can edit and block the students it covers, so letting
+// them add members would give them control over any student's account.
 function ensureAttendanceAdminScopes($connect) {
     static $done = false;
     if (!$connect || $done) {
@@ -27,7 +33,7 @@ function ensureAttendanceAdminScopes($connect) {
         "CREATE TABLE IF NOT EXISTS attendance_organizations (
             id INT AUTO_INCREMENT PRIMARY KEY,
             name VARCHAR(255) NOT NULL,
-            scope_type ENUM('all','college','program') NOT NULL DEFAULT 'all',
+            scope_type ENUM('all','college','program','members') NOT NULL DEFAULT 'all',
             scope_value VARCHAR(80) NOT NULL DEFAULT '',
             created_by INT NOT NULL DEFAULT 0,
             created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -48,8 +54,33 @@ function ensureAttendanceAdminScopes($connect) {
             CONSTRAINT fk_attendance_org_admin_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
     );
+    @mysqli_query(
+        $connect,
+        "CREATE TABLE IF NOT EXISTS attendance_organization_members (
+            organization_id INT NOT NULL,
+            user_id INT NOT NULL,
+            added_by INT NOT NULL DEFAULT 0,
+            added_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (organization_id, user_id),
+            INDEX idx_attendance_org_member_user (user_id),
+            CONSTRAINT fk_attendance_org_member_org FOREIGN KEY (organization_id) REFERENCES attendance_organizations (id) ON DELETE CASCADE,
+            CONSTRAINT fk_attendance_org_member_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+    );
+    attendanceUpgradeOrganizationScopeTypes($connect);
     attendanceUpgradeOrganizationAdminKey($connect);
     attendanceMigrateLegacyAdminScopes($connect);
+}
+
+// Tables created before member lists existed only allow all/college/program.
+function attendanceUpgradeOrganizationScopeTypes($connect) {
+    $res = @mysqli_query($connect, "SHOW COLUMNS FROM attendance_organizations LIKE 'scope_type'");
+    $row = $res ? mysqli_fetch_assoc($res) : null;
+    if ($res) mysqli_free_result($res);
+    if ($row && strpos((string)$row['Type'], "'members'") === false
+        && !@mysqli_query($connect, "ALTER TABLE attendance_organizations MODIFY scope_type ENUM('all','college','program','members') NOT NULL DEFAULT 'all'")) {
+        error_log('UiAttend: could not add the members scope type: ' . mysqli_error($connect));
+    }
 }
 
 // Tables created before multi-organization support used user_id alone as the primary
@@ -111,6 +142,7 @@ function attendanceOrganizationsWithAdmins($connect) {
     if ($res) {
         while ($row = mysqli_fetch_assoc($res)) {
             $row['admins'] = [];
+            $row['members'] = [];
             $orgs[(int)$row['id']] = $row;
         }
         mysqli_free_result($res);
@@ -128,6 +160,22 @@ function attendanceOrganizationsWithAdmins($connect) {
         }
         mysqli_free_result($res);
     }
+    $res = @mysqli_query(
+        $connect,
+        "SELECT m.organization_id, m.user_id, u.user_id AS public_user_id, u.first_name, u.last_name, u.username,
+                u.institutional_id, s.college, s.program
+         FROM attendance_organization_members m
+         JOIN users u ON u.id = m.user_id
+         LEFT JOIN user_school_info s ON s.user_id = u.id
+         ORDER BY u.last_name, u.first_name, u.username"
+    );
+    if ($res) {
+        while ($row = mysqli_fetch_assoc($res)) {
+            $oid = (int)$row['organization_id'];
+            if (isset($orgs[$oid])) $orgs[$oid]['members'][] = $row;
+        }
+        mysqli_free_result($res);
+    }
     return array_values($orgs);
 }
 
@@ -142,7 +190,7 @@ function attendanceAssignableAdminUsers($connect) {
     $users = [];
     $res = @mysqli_query(
         $connect,
-        "SELECT u.id, u.first_name, u.last_name, u.username, u.role, u.institutional_id,
+        "SELECT u.id, u.user_id AS public_user_id, u.first_name, u.last_name, u.username, u.role, u.institutional_id,
                 s.college, s.program,
                 GROUP_CONCAT(a.organization_id ORDER BY a.organization_id) AS org_ids
          FROM users u
@@ -152,7 +200,7 @@ function attendanceAssignableAdminUsers($connect) {
            AND u.approval_status = 'Approved'
            AND IFNULL(u.is_active, 1) = 1
            AND IFNULL(u.is_blocked, 0) = 0
-         GROUP BY u.id, u.first_name, u.last_name, u.username, u.role, u.institutional_id, s.college, s.program
+         GROUP BY u.id, u.user_id, u.first_name, u.last_name, u.username, u.role, u.institutional_id, s.college, s.program
          ORDER BY u.first_name, u.last_name, u.username"
     );
     if ($res) {
@@ -194,7 +242,10 @@ function attendanceAssignOrganizationAdmin($connect, $organizationId, $targetUse
     if (in_array($organizationId, $user['org_ids'], true)) {
         return ['ok' => false, 'error' => 'That user is already an admin of this organization.'];
     }
-    if (!attendanceSchoolInScope($connect, $user['college'] ?? '', $user['program'] ?? '', $org['scope_type'], $org['scope_value'])) {
+    // A members-only organization has no college or program to match: a student officer is
+    // added to its member list below.
+    $membersOnly = $org['scope_type'] === 'members';
+    if (!$membersOnly && !attendanceSchoolInScope($connect, $user['college'] ?? '', $user['program'] ?? '', $org['scope_type'], $org['scope_value'])) {
         return ['ok' => false, 'error' => 'That user is not in this organization\'s student scope, so they cannot be its admin.'];
     }
     $role = (string)$user['role'];
@@ -208,6 +259,9 @@ function attendanceAssignOrganizationAdmin($connect, $organizationId, $targetUse
     mysqli_stmt_close($stmt);
     if (!$ok) {
         return ['ok' => false, 'error' => $duplicate ? 'That user is already an admin of this organization.' : 'Unable to assign this admin.'];
+    }
+    if ($membersOnly && $role === 'User') {
+        attendanceAddOrganizationMember($connect, $organizationId, $targetUserId, $actorUserId);
     }
     if ($role === 'User' && function_exists('saveAdminPrivileges') && function_exists('getFullAdminPrivileges')) {
         $has = @mysqli_query($connect, "SELECT 1 FROM admin_privileges WHERE user_id = " . $targetUserId . " LIMIT 1");
@@ -255,6 +309,103 @@ function attendanceRemoveOrganizationAdmin($connect, $targetUserId, $organizatio
     }
     mysqli_commit($connect);
     return ['ok' => true, 'remaining' => $remaining, 'student' => $row['role'] === 'User'];
+}
+
+// ---- Member lists (scope_type 'members') -------------------------------------------------
+
+// Adds one student. Returns 'added', 'exists' or 'error'.
+function attendanceAddOrganizationMember($connect, $organizationId, $targetUserId, $actorUserId) {
+    $stmt = mysqli_prepare($connect, "INSERT IGNORE INTO attendance_organization_members (organization_id, user_id, added_by) VALUES (?, ?, ?)");
+    if (!$stmt) {
+        return 'error';
+    }
+    $organizationId = (int)$organizationId;
+    $targetUserId = (int)$targetUserId;
+    $actorUserId = (int)$actorUserId;
+    mysqli_stmt_bind_param($stmt, 'iii', $organizationId, $targetUserId, $actorUserId);
+    $ok = mysqli_stmt_execute($stmt);
+    $added = $ok && mysqli_stmt_affected_rows($stmt) > 0;
+    mysqli_stmt_close($stmt);
+    return !$ok ? 'error' : ($added ? 'added' : 'exists');
+}
+
+// Adds every student whose ID appears in the text (separated by lines, spaces, commas or
+// semicolons). Accepts the UiAttend ID (2026-0003) or the school ID on file. IDs that do not
+// belong to exactly one active, approved student are reported back, not guessed.
+function attendanceAddOrganizationMembersByIds($connect, $organizationId, $text, $actorUserId) {
+    ensureAttendanceAdminScopes($connect);
+    $org = attendanceOrganizationById($connect, $organizationId);
+    if (!$org || $org['scope_type'] !== 'members') {
+        return ['ok' => false, 'error' => 'That organization does not use a member list.'];
+    }
+    $ids = array_values(array_unique(preg_split('/[\s,;]+/', trim((string)$text), -1, PREG_SPLIT_NO_EMPTY)));
+    if (!$ids) {
+        return ['ok' => false, 'error' => 'Enter at least one student ID.'];
+    }
+    if (count($ids) > 1000) {
+        return ['ok' => false, 'error' => 'Add up to 1,000 student IDs at a time.'];
+    }
+    $byId = [];
+    foreach (attendanceAssignableAdminUsers($connect) as $user) {
+        if ($user['role'] !== 'User') continue;
+        foreach (array_unique([strtolower((string)$user['public_user_id']), strtolower(trim((string)$user['institutional_id']))]) as $key) {
+            if ($key !== '') $byId[$key][(int)$user['id']] = true;
+        }
+    }
+    $result = ['ok' => true, 'added' => 0, 'already' => 0, 'not_found' => []];
+    foreach ($ids as $id) {
+        $matches = array_keys($byId[strtolower($id)] ?? []);
+        $state = count($matches) === 1 ? attendanceAddOrganizationMember($connect, $org['id'], $matches[0], $actorUserId) : 'error';
+        if ($state === 'added') $result['added']++;
+        elseif ($state === 'exists') $result['already']++;
+        else $result['not_found'][] = $id;
+    }
+    return $result;
+}
+
+// Removes a student from a member list. Someone who is also an admin of the organization
+// has to be removed as admin first, so an admin is never outside their own organization.
+function attendanceRemoveOrganizationMember($connect, $organizationId, $targetUserId) {
+    ensureAttendanceAdminScopes($connect);
+    $where = " WHERE organization_id = " . (int)$organizationId . " AND user_id = " . (int)$targetUserId;
+    $res = mysqli_query($connect, "SELECT 1 FROM attendance_organization_admins" . $where);
+    if (!$res) {
+        return ['ok' => false, 'error' => 'That member could not be removed. Try again.'];
+    }
+    if (mysqli_num_rows($res) > 0) {
+        return ['ok' => false, 'error' => 'This member is also an admin of the organization. Remove them as admin first.'];
+    }
+    if (!mysqli_query($connect, "DELETE FROM attendance_organization_members" . $where) || mysqli_affected_rows($connect) < 1) {
+        return ['ok' => false, 'error' => 'That member could not be removed. Reload the page and try again.'];
+    }
+    return ['ok' => true];
+}
+
+// Is this student a guest at an organization's event, i.e. outside the students it covers?
+// $student needs id, college and program. An event whose organization is not registered
+// has no known scope, so nobody is a guest there.
+function attendanceStudentIsGuest($connect, array $student, $organizationName) {
+    if (!$connect) {
+        return false;
+    }
+    ensureAttendanceAdminScopes($connect);
+    $org = null;
+    if ($stmt = mysqli_prepare($connect, "SELECT id, scope_type, scope_value FROM attendance_organizations WHERE LOWER(name) = LOWER(?) LIMIT 1")) {
+        $organizationName = trim((string)$organizationName);
+        mysqli_stmt_bind_param($stmt, 's', $organizationName);
+        mysqli_stmt_execute($stmt);
+        $res = mysqli_stmt_get_result($stmt);
+        $org = $res ? mysqli_fetch_assoc($res) : null;
+        mysqli_stmt_close($stmt);
+    }
+    if (!$org || $org['scope_type'] === 'all') {
+        return false;
+    }
+    if ($org['scope_type'] === 'members') {
+        $res = mysqli_query($connect, "SELECT 1 FROM attendance_organization_members WHERE organization_id = " . (int)$org['id'] . " AND user_id = " . (int)($student['id'] ?? 0));
+        return !$res || mysqli_num_rows($res) === 0;
+    }
+    return !attendanceSchoolInScope($connect, $student['college'] ?? '', $student['program'] ?? '', $org['scope_type'], $org['scope_value']);
 }
 
 // How many events and attendance records point at an organization name.
@@ -571,7 +722,7 @@ function attendanceAdminScopeLabel($scope) {
     $organization = trim((string)($scope['organization_name'] ?? ''));
     $type = (string)($scope['scope_type'] ?? 'all');
     $value = trim((string)($scope['scope_value'] ?? ''));
-    $range = 'All students';
+    $range = $type === 'members' ? 'Members only' : 'All students';
     if ($type === 'college' && $value !== '') {
         require_once __DIR__ . '/csu_programs.php';
         $catalog = csuCollegeCatalog();
@@ -676,10 +827,14 @@ function attendanceSchoolInScope($connect, $college, $program, $type, $value) {
     return false;
 }
 
-// SQL condition for one scope (type/value), against the user_school_info alias given.
-function attendanceScopeSchoolSql($connect, $type, $value, $schoolAlias) {
+// SQL condition for one scope, against the user_school_info alias given. $userIdSql is the
+// column holding users.id; it is matched against the member list of $organizationId.
+function attendanceScopeSchoolSql($connect, $type, $value, $schoolAlias, $userIdSql, $organizationId) {
     if ((string)$type === 'all') {
         return '';
+    }
+    if ((string)$type === 'members') {
+        return " AND EXISTS (SELECT 1 FROM attendance_organization_members aom WHERE aom.organization_id = " . (int)$organizationId . " AND aom.user_id = $userIdSql)";
     }
     $rule = attendanceScopeNeedles($connect, $type, $value);
     if (!$rule) {
@@ -694,7 +849,7 @@ function attendanceScopeSchoolSql($connect, $type, $value, $schoolAlias) {
     return ' AND (' . implode(' OR ', $parts) . ')';
 }
 
-function attendanceAdminSchoolMatchSql($connect, $schoolAlias) {
+function attendanceAdminSchoolMatchSql($connect, $schoolAlias, $userIdSql) {
     $scope = attendanceAdminScopeForSession($connect);
     if (!$scope) {
         return '';
@@ -702,9 +857,11 @@ function attendanceAdminSchoolMatchSql($connect, $schoolAlias) {
     if (!empty($scope['denied'])) {
         return ' AND 1=0';
     }
-    return attendanceScopeSchoolSql($connect, (string)($scope['scope_type'] ?? 'all'), (string)($scope['scope_value'] ?? ''), $schoolAlias);
+    return attendanceScopeSchoolSql($connect, (string)($scope['scope_type'] ?? 'all'), (string)($scope['scope_value'] ?? ''), $schoolAlias, $userIdSql, (int)($scope['organization_id'] ?? 0));
 }
 
+// Attendance records of the active organization: its own students, plus guests who tapped
+// at its events (attendance_records.is_guest).
 function attendanceAdminScopeSql($connect, $recordAlias, $schoolAlias, $userAlias = '', $includeUnregistered = false) {
     $scope = attendanceAdminScopeForSession($connect);
     if (!$scope) {
@@ -722,9 +879,9 @@ function attendanceAdminScopeSql($connect, $recordAlias, $schoolAlias, $userAlia
     if ($userAlias !== '') {
         $person = "$userAlias.role IN ('User','Student') AND $userAlias.approval_status = 'Approved'";
     }
-    $school = attendanceAdminSchoolMatchSql($connect, $schoolAlias);
+    $school = attendanceAdminSchoolMatchSql($connect, $schoolAlias, "$recordAlias.user_id");
     if ($school !== '') {
-        $schoolBody = preg_replace('/^\s*AND\s+/i', '', $school);
+        $schoolBody = '(' . preg_replace('/^\s*AND\s+/i', '', $school) . " OR $recordAlias.is_guest = 1)";
         $person = $person === '' ? $schoolBody : "($person) AND ($schoolBody)";
     }
     if ($includeUnregistered) {
@@ -746,7 +903,7 @@ function attendanceAdminStudentScopeSql($connect, $userAlias, $schoolAlias) {
         return ' AND 1=0';
     }
     return " AND $userAlias.role IN ('User','Student') AND $userAlias.approval_status = 'Approved'"
-        . attendanceAdminSchoolMatchSql($connect, $schoolAlias);
+        . attendanceAdminSchoolMatchSql($connect, $schoolAlias, "$userAlias.id");
 }
 
 function attendanceAdminUserInScope($connect, $targetUserId) {

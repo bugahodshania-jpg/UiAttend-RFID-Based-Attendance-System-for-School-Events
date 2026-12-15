@@ -474,7 +474,7 @@ function actIp($ip) {
                                                     <div class="user-meta">
                                                         <span class="user-name"><?php echo htmlspecialchars(actDisplayName($actRow)); ?></span>
                                                         <span class="user-username">@<?php echo htmlspecialchars($actRow['username'] ?? 'unknown'); ?></span>
-                                                        <span class="user-role"><?php echo htmlspecialchars(in_array($actRow['role'] ?? '', ['User', 'Student'], true) ? 'Student' : ((string)($actRow['role'] ?? '') !== '' ? (string)$actRow['role'] : 'Unknown')); ?></span>
+                                                        <span class="user-role"><?php echo htmlspecialchars(userRoleLabel($actRow['role'] ?? '') ?: 'Unknown'); ?></span>
                                                     </div>
                                                 </div>
                                             </td>

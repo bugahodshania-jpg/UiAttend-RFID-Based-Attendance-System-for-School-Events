@@ -386,7 +386,7 @@ function systemLogDisplayName($row) {
                                                     <div class="user-meta">
                                                         <span class="user-name"><?php echo htmlspecialchars(systemLogDisplayName($logRow)); ?></span>
                                                         <span class="user-username">@<?php echo htmlspecialchars(trim((string)($logRow['username'] ?? '')) !== '' ? (string)$logRow['username'] : 'system'); ?></span>
-                                                        <span class="user-role"><?php echo htmlspecialchars(in_array($logRow['role'] ?? '', ['User', 'Student'], true) ? 'Student' : (trim((string)($logRow['role'] ?? '')) !== '' ? (string)$logRow['role'] : 'System')); ?></span>
+                                                        <span class="user-role"><?php echo htmlspecialchars(userRoleLabel($logRow['role'] ?? '') ?: 'System'); ?></span>
                                                     </div>
                                                 </div>
                                             </td>

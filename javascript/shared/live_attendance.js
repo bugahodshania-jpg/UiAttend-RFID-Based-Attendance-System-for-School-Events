@@ -64,6 +64,14 @@
     if (el) el.textContent = value || '';
   }
 
+  // "Guest" tag for a student the event's organization does not cover.
+  function guestTag() {
+    var tag = document.createElement('span');
+    tag.className = 'guest-tag';
+    tag.textContent = 'Guest';
+    return tag;
+  }
+
   function renderLatest(record) {
     if (!record) return;
     var empty = document.getElementById('live-latest-empty');
@@ -74,6 +82,8 @@
     if (card) card.classList.add('has-record');
 
     setText('live-full-name', record.full_name);
+    var nameEl = document.getElementById('live-full-name');
+    if (nameEl && record.is_guest) nameEl.appendChild(guestTag());
     setText('live-user-id', record.public_user_id);
     setText('live-rfid', record.rfid_uid || '—');
     setText('live-college', record.college || '—');
@@ -129,6 +139,7 @@
       copy.className = 'live-recent-copy';
       var name = document.createElement('strong');
       name.textContent = item.full_name || '';
+      if (item.is_guest) name.appendChild(guestTag());
       var sub = document.createElement('span');
       var idPart = item.public_user_id || '';
       var cardPart = item.rfid_uid || 'No RFID';
