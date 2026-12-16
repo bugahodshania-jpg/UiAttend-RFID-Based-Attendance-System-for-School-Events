@@ -54,8 +54,9 @@ function expectedAttendeesOrganization($connect, $organizationName) {
 //   scope_label   e.g. "LSG · CEIT — College of Engineering and Information Technology"
 //   students      expected students, each with its record for this session (if any)
 //   guests        students outside the scope who recorded attendance in this session
+//                 (same shape as students, record always set)
 function expectedAttendeesList($connect, array $event) {
-    $result = ['organization' => null, 'scope_label' => '', 'students' => [], 'guests' => 0];
+    $result = ['organization' => null, 'scope_label' => '', 'students' => [], 'guests' => []];
     if (!$connect) {
         return $result;
     }
@@ -92,10 +93,16 @@ function expectedAttendeesList($connect, array $event) {
     }
 
     // This session's records: one row per student, holding both sign-in and sign-out.
-    $recSql = "SELECT user_id, sign_in_at, sign_in_status, sign_out_at, sign_out_status
-               FROM attendance_records
-               WHERE LOWER(event_name) = LOWER(?) AND LOWER(organization_name) = LOWER(?)
-                 AND event_date = ? AND session = ? AND user_id > 0";
+    // Guests' names and school info come along, since they are not in $students.
+    $recSql = "SELECT r.user_id, r.sign_in_at, r.sign_in_status, r.sign_out_at, r.sign_out_status,
+                      u.user_id AS public_user_id, u.first_name, u.middle_name, u.last_name, u.extension_name,
+                      COALESCE(NULLIF(s.rfid_uid, ''), r.rfid_uid) AS rfid_uid, s.college, s.program, s.year_level
+               FROM attendance_records r
+               JOIN users u ON u.id = r.user_id
+               LEFT JOIN user_school_info s ON s.user_id = r.user_id
+               WHERE LOWER(r.event_name) = LOWER(?) AND LOWER(r.organization_name) = LOWER(?)
+                 AND r.event_date = ? AND r.session = ? AND r.user_id > 0
+               ORDER BY u.last_name ASC, u.first_name ASC";
     if ($stmt = mysqli_prepare($connect, $recSql)) {
         $name = (string)($event['event_name'] ?? '');
         $orgName = (string)($event['organization_name'] ?? '');
@@ -104,16 +111,19 @@ function expectedAttendeesList($connect, array $event) {
         mysqli_stmt_bind_param($stmt, 'ssss', $name, $orgName, $date, $session);
         mysqli_stmt_execute($stmt);
         $recRes = mysqli_stmt_get_result($stmt);
-        $guestIds = [];
+        $guests = [];
         while ($recRes && $rec = mysqli_fetch_assoc($recRes)) {
             $uid = (int)$rec['user_id'];
             if (isset($students[$uid])) {
                 $students[$uid]['record'] = $rec;
-            } else {
-                $guestIds[$uid] = true;
+            } elseif (!isset($guests[$uid])) {
+                $guest = $rec;
+                $guest['id'] = $uid;
+                $guest['record'] = $rec;
+                $guests[$uid] = $guest;
             }
         }
-        $result['guests'] = count($guestIds);
+        $result['guests'] = array_values($guests);
         mysqli_stmt_close($stmt);
     }
 

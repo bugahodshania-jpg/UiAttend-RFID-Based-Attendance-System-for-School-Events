@@ -12,9 +12,13 @@
   var statusFilter = document.getElementById('expected-status-filter');
   var search = document.getElementById('expected-search');
   var clearBtn = document.getElementById('expected-clear');
+  var guestCard = document.getElementById('expected-guest-card');
   var pagination = document.getElementById('expected-pagination');
   var emptyRow = tbody.querySelector('tr[data-empty]');
   var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr[data-state]'));
+  var hasExpected = rows.some(function (r) { return r.getAttribute('data-state') !== 'guest'; });
+  var hasGuests = rows.some(function (r) { return r.getAttribute('data-state') === 'guest'; });
+  var serverEmptyText = emptyRow ? emptyRow.querySelector('td').textContent.trim() : '';
   var currentPage = 1;
   var perPage = window.UiPageSize
     ? UiPageSize.register('expected-pagination', pagination, 25, function (size) { perPage = size; currentPage = 1; apply(); })
@@ -44,8 +48,10 @@
   function apply() {
     var state = statusFilter ? statusFilter.value : 'all';
     var words = search ? search.value.trim().toLowerCase().split(/\s+/).filter(Boolean) : [];
+    // "All students" means the expected ones; guests only show under their own filter.
     var matched = rows.filter(function (row) {
-      if (state !== 'all' && row.getAttribute('data-state') !== state) return false;
+      var rowState = row.getAttribute('data-state');
+      if (state === 'all' ? rowState === 'guest' : rowState !== state) return false;
       var text = row.getAttribute('data-search') || '';
       return words.every(function (w) { return text.indexOf(w) !== -1; });
     });
@@ -56,16 +62,30 @@
       var i = matched.indexOf(row);
       row.hidden = i < start || i >= start + perPage;
     });
-    // With no students at all, the server's own message stays; otherwise say the filters hid them.
-    if (emptyRow && rows.length) {
+    if (guestCard) {
+      guestCard.classList.toggle('active', state === 'guest');
+      guestCard.setAttribute('aria-pressed', state === 'guest' ? 'true' : 'false');
+    }
+    // With nobody to list at all, say why (the server's message when no student is expected);
+    // otherwise the filters or search hid them.
+    if (emptyRow) {
       emptyRow.hidden = matched.length > 0;
-      emptyRow.querySelector('td').textContent = 'No students match these filters.';
+      var nobody = state === 'guest' ? !hasGuests : !hasExpected;
+      emptyRow.querySelector('td').textContent = !nobody
+        ? 'No students match these filters.'
+        : (state === 'guest' ? 'No guests have recorded attendance in this session.' : serverEmptyText);
     }
     renderPagination(matched.length);
   }
 
   function reset() { currentPage = 1; apply(); }
   if (statusFilter) statusFilter.addEventListener('change', reset);
+  // The Guests card switches to the guest list, and a second click goes back to everyone.
+  if (guestCard && statusFilter) guestCard.addEventListener('click', function () {
+    statusFilter.value = statusFilter.value === 'guest' ? 'all' : 'guest';
+    reset();
+    table.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
   if (search) search.addEventListener('input', reset);
   if (clearBtn) clearBtn.addEventListener('click', function () {
     if (statusFilter) statusFilter.value = 'all';

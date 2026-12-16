@@ -16,7 +16,7 @@ if ($expectedEventId <= 0) {
     $expectedEventId = liveAttendanceDefaultEventId($expectedTodayEvents);
 }
 $expectedEvent = $connect ? expectedAttendeesEvent($connect, $expectedEventId) : null;
-$expectedData = ($connect && $expectedEvent) ? expectedAttendeesList($connect, $expectedEvent) : ['organization' => null, 'scope_label' => '', 'students' => [], 'guests' => 0];
+$expectedData = ($connect && $expectedEvent) ? expectedAttendeesList($connect, $expectedEvent) : ['organization' => null, 'scope_label' => '', 'students' => [], 'guests' => []];
 
 $expectedEventOptions = $expectedTodayEvents;
 if ($expectedEvent) {
@@ -40,6 +40,6 @@ $attendanceSubtitle = 'Who should attend this event, and who has recorded.';
 $attendanceCustomMain = __DIR__ . '/expected_attendees_main.php';
 $attendanceExtraCss = [
     '../../css/shared/attendance_records.css?v=3.0',
-    '../../css/shared/live_attendance.css?v=1.6',
+    '../../css/shared/live_attendance.css?v=2.0',
 ];
-$attendanceExtraJs = ['../../javascript/shared/expected_attendees.js?v=1.0'];
+$attendanceExtraJs = ['../../javascript/shared/expected_attendees.js?v=1.1'];

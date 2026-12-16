@@ -442,18 +442,23 @@
 .expected-back:hover { text-decoration: underline; }
 .expected-head { align-items: flex-start; gap: 16px; flex-wrap: wrap; }
 .expected-event-field { margin: 0; min-width: 260px; max-width: 360px; }
-.expected-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0 0 16px; }
-.expected-stat { padding: 12px 14px; border: 1px solid var(--border-light); border-radius: 4px; background: var(--bg-soft, #f8fafc); }
-.expected-stat span { display: block; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-light); }
-.expected-stat strong { display: block; margin-top: 4px; font-size: 1.4rem; color: var(--text-dark); }
-.expected-stat.is-recorded strong { color: #059669; }
-.expected-stat.is-waiting strong { color: #b45309; }
-.expected-stat.is-guest strong { color: #6d28d9; }
+.expected-stats { margin: 4px 0 18px; }
+/* The Guests card is a button; it keeps the stat-card look and adds a hover/active state. */
+button.stat-card.expected-guest-card { width: 100%; font: inherit; text-align: left; cursor: pointer; }
+button.stat-card.expected-guest-card:hover { border-color: #c4b5fd; }
+button.stat-card.expected-guest-card.active { border-color: #7c3aed; background: #f5f3ff; box-shadow: 0 0 0 3px rgba(124, 58, 237, 0.12); }
+/* "View guests" sits in the card's top-right corner. */
+.expected-stat-hint { position: absolute; top: 10px; right: 12px; display: inline-flex; align-items: center; gap: 4px; font-size: 0.72rem; font-style: normal; font-weight: 600; color: #6d28d9; }
+.expected-stat-hint b { font-weight: inherit; }
+.expected-stat-hint .hint-back,
+button.expected-guest-card.active .expected-stat-hint .hint-view { display: none; }
+button.expected-guest-card.active .expected-stat-hint .hint-back { display: inline; }
+button.expected-guest-card:hover .expected-stat-hint b { text-decoration: underline; }
 .expected-table { width: 100%; }
 .expected-muted { color: #94a3b8; font-size: 0.8rem; }
 .expected-pill-waiting { color: #64748b; background: #f1f5f9; }
+.expected-pill-guest { color: #6d28d9; background: #ede9fe; }
 .expected-empty { padding: 28px 0; text-align: center; }
 @media (max-width: 720px) {
-  .expected-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .expected-event-field { min-width: 0; width: 100%; max-width: none; }
 }

@@ -11,6 +11,8 @@ foreach ($expectedStudents as $student) {
     if (!empty($student['record'])) $expectedRecordedCount++;
 }
 $expectedTotal = count($expectedStudents);
+$expectedGuests = $expectedData['guests'];
+$expectedGuestCount = count($expectedGuests);
 ?>
 <a class="expected-back" href="Live_attendance.php">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="19" y1="12" x2="5" y2="12"></line><polyline points="12 19 5 12 12 5"></polyline></svg>
@@ -54,11 +56,38 @@ $expectedTotal = count($expectedStudents);
                 <?php echo empty($expectedEventOptions) ? 'There is no approved event today.' : 'That event was not found, or it belongs to another organization.'; ?>
             </p>
         <?php else: ?>
-            <div class="expected-stats">
-                <div class="expected-stat"><span>Expected</span><strong><?php echo $expectedTotal; ?></strong></div>
-                <div class="expected-stat is-recorded"><span>Recorded</span><strong><?php echo $expectedRecordedCount; ?></strong></div>
-                <div class="expected-stat is-waiting"><span>Not yet recorded</span><strong><?php echo $expectedTotal - $expectedRecordedCount; ?></strong></div>
-                <div class="expected-stat is-guest" title="Students outside this organization's scope who recorded attendance"><span>Guests</span><strong><?php echo (int)$expectedData['guests']; ?></strong></div>
+            <div class="stats-grid expected-stats">
+                <div class="stat-card">
+                    <div class="stat-icon icon-blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg></div>
+                    <div class="stat-info">
+                        <span class="stat-value"><?php echo $expectedTotal; ?></span>
+                        <span class="stat-label">Expected</span>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon icon-green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><polyline points="16 11 18 13 22 9"></polyline></svg></div>
+                    <div class="stat-info">
+                        <span class="stat-value"><?php echo $expectedRecordedCount; ?></span>
+                        <span class="stat-label">Recorded</span>
+                    </div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-icon icon-teal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg></div>
+                    <div class="stat-info">
+                        <span class="stat-value"><?php echo $expectedTotal - $expectedRecordedCount; ?></span>
+                        <span class="stat-label">Not yet recorded</span>
+                    </div>
+                </div>
+                <button type="button" class="stat-card expected-guest-card" id="expected-guest-card" aria-pressed="false" title="Students outside this organization's scope who recorded attendance">
+                    <div class="stat-icon icon-purple"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><line x1="19" y1="8" x2="19" y2="14"></line><line x1="22" y1="11" x2="16" y2="11"></line></svg></div>
+                    <div class="stat-info">
+                        <span class="stat-value"><?php echo $expectedGuestCount; ?></span>
+                        <span class="stat-label">Guests</span>
+                    </div>
+                    <em class="expected-stat-hint"><b class="hint-view">View guests</b><b class="hint-back">Show all</b>
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg>
+                    </em>
+                </button>
             </div>
 
             <div class="records-filter-row">
@@ -67,6 +96,7 @@ $expectedTotal = count($expectedStudents);
                         <option value="all" selected>All students</option>
                         <option value="recorded">Recorded</option>
                         <option value="waiting">Not yet recorded</option>
+                        <option value="guest">Guests (<?php echo $expectedGuestCount; ?>)</option>
                     </select>
                 </label>
                 <button type="button" class="records-clear-btn" id="expected-clear" aria-label="Clear filters">
@@ -94,8 +124,9 @@ $expectedTotal = count($expectedStudents);
                         </tr>
                     </thead>
                     <tbody>
-                        <?php foreach ($expectedStudents as $student): ?>
+                        <?php foreach (array_merge($expectedStudents, $expectedGuests) as $rowIndex => $student): ?>
                             <?php
+                                $isGuestRow = $rowIndex >= $expectedTotal;
                                 $rec = $student['record'];
                                 $name = attendanceRecordFullName($student);
                                 $rfid = trim((string)($student['rfid_uid'] ?? ''));
@@ -103,7 +134,7 @@ $expectedTotal = count($expectedStudents);
                                 $college = trim((string)($student['college'] ?? ''));
                                 $search = strtolower($name . ' ' . ($student['public_user_id'] ?? '') . ' ' . $rfid);
                             ?>
-                            <tr data-state="<?php echo $rec ? 'recorded' : 'waiting'; ?>" data-search="<?php echo expectedEsc($search); ?>">
+                            <tr data-state="<?php echo $isGuestRow ? 'guest' : ($rec ? 'recorded' : 'waiting'); ?>"<?php echo $isGuestRow ? ' hidden' : ''; ?> data-search="<?php echo expectedEsc($search); ?>">
                                 <td>
                                     <div class="record-stack">
                                         <span class="record-stack-main"><?php echo expectedEsc($name); ?></span>
@@ -130,7 +161,9 @@ $expectedTotal = count($expectedStudents);
                                 </td>
                                 <?php endforeach; ?>
                                 <td>
-                                    <?php if ($rec): ?>
+                                    <?php if ($isGuestRow): ?>
+                                        <span class="status-pill expected-pill-guest" title="Outside this organization's scope">Guest</span>
+                                    <?php elseif ($rec): ?>
                                         <span class="status-pill pill-green">Recorded</span>
                                     <?php else: ?>
                                         <span class="status-pill expected-pill-waiting">Not yet</span>

@@ -70,7 +70,7 @@ $attendanceCustomMain = __DIR__ . '/attendance_records_main.php';
 $attendanceExtraCss = [
     '../../css/shared/attendance_records.css?v=3.0',
     '../../css/shared/event_configuration.css?v=1.6',
-    '../../css/shared/live_attendance.css?v=1.6',
+    '../../css/shared/live_attendance.css?v=2.0',
     '../../css/shared/deletion_proof.css?v=1.5',
 ];
 $attendanceExtraJs = [
