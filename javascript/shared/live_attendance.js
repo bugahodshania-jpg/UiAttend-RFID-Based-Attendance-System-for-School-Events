@@ -59,6 +59,14 @@
     return eventSelect ? String(eventSelect.value || '') : '';
   }
 
+  // "View Expected Attendees" always opens the event chosen in the Event box.
+  var expectedLink = document.getElementById('live-expected-link');
+  if (expectedLink && eventSelect) {
+    eventSelect.addEventListener('change', function () {
+      expectedLink.href = 'Expected_attendees.php?event_id=' + encodeURIComponent(eventId());
+    });
+  }
+
   function setText(id, value) {
     var el = document.getElementById(id);
     if (el) el.textContent = value || '';

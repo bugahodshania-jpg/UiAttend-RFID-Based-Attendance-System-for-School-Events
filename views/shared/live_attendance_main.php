@@ -125,6 +125,13 @@ if (!function_exists('liveAttendanceEsc')) {
             <p class="live-form-ok" id="live-form-ok" hidden></p>
 
             <button type="submit" class="live-record-btn" id="live-record-btn"<?php echo empty($liveEvents) ? ' disabled' : ''; ?>>Record attendance</button>
+
+            <?php if (!empty($liveEvents)): ?>
+            <a class="live-expected-btn" id="live-expected-link" href="Expected_attendees.php?event_id=<?php echo (int)$liveDefaultEventId; ?>">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg>
+                View Expected Attendees
+            </a>
+            <?php endif; ?>
         </form>
     </div>
 </section>
